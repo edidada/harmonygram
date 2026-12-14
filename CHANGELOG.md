@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- iOS 客户端（`ios/`）：Swift 包 `HarmonygramCore` / `HarmonygramAPI` + SwiftUI `App/`，模块切分对标 Telegram-iOS。
+  - `HarmonygramCore`：HGTP/1 编解码、`msg_id` 生成（时钟回拨保护、时差学习）、`PtsTracker`（pts/seq/qts 对账）、不可变会话 reducer、日志。
+  - `HarmonygramAPI`：帧封装、`URLSession` 二进制载体、指数退避 + 抖动重试、一元 RPC。
+  - `App/`：登录、会话列表、会话页、消息气泡，含离线演示数据源。
+- `spec/hgtp1-vectors.json`：由 ArkTS 实现生成的跨语言线格式向量，Swift 测试逐字节校验（`npm run vectors` / `npm run vectors:check`）。
+- `.github/workflows/ios.yml`：Swift 单测 + 向量一致性在 `ubuntu-latest` 的 `swift:5.9-jammy` 容器里真跑（52 个 XCTest），SwiftUI 层做 `swiftc -parse` 语法门禁，XcodeGen + 模拟器构建放在手动 `workflow_dispatch` 输入后（本账号无 macOS runner）。
+
 ### Planned
 
 - `SyncWorker`：WebSocket 长连接、心跳与空洞自愈（见 docs/ROADMAP.md 0.2）

@@ -30,3 +30,11 @@ dist/
 # --- OS ---
 .DS_Store
 Thumbs.db
+# --- iOS / Swift ---
+ios/Package/.build/
+ios/build/
+ios/HarmonyGram.xcodeproj/
+ios/*.xcworkspace/
+DerivedData/
+*.xcuserstate
+.swiftpm/
