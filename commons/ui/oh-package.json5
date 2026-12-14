@@ -1,0 +1,11 @@
+{
+  "name": "@harmonygram/ui",
+  "version": "0.1.0",
+  "description": "Design system: theme tokens and reusable ArkUI components.",
+  "main": "index.ets",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@harmonygram/core": "file:../core"
+  }
+}

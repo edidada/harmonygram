@@ -1,0 +1,11 @@
+{
+  "name": "@harmonygram/crypto",
+  "version": "0.1.0",
+  "description": "Key management and record encryption built on HUKS and CryptoArchitectureKit.",
+  "main": "index.ets",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@harmonygram/core": "file:../core"
+  }
+}

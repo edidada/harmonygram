@@ -1,0 +1,11 @@
+{
+  "name": "@harmonygram/network",
+  "version": "0.1.0",
+  "description": "Transport layer: HTTP/WebSocket carriers, RPC correlation, retry and backoff policy.",
+  "main": "index.ets",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@harmonygram/core": "file:../core"
+  }
+}

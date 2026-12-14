@@ -1,0 +1,9 @@
+{
+  "name": "@harmonygram/core",
+  "version": "0.1.0",
+  "description": "Pure ArkTS/TypeScript protocol core: HGTP framing, msg_id, pts reconciliation, chat reducers.",
+  "main": "index.ets",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {}
+}

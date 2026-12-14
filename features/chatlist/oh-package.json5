@@ -1,0 +1,13 @@
+{
+  "name": "@harmonygram/chatlist",
+  "version": "0.1.0",
+  "description": "Chat list feature module: ViewModel plus ArkUI page.",
+  "main": "index.ets",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@harmonygram/core": "file:../../commons/core",
+    "@harmonygram/ui": "file:../../commons/ui",
+    "@harmonygram/network": "file:../../commons/network"
+  }
+}

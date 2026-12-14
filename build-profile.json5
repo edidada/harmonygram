@@ -1,0 +1,72 @@
+{
+  "app": {
+    "signingConfigs": [],
+    "products": [
+      {
+        "name": "default",
+        "compatibleSdkVersion": "5.0.0(12)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug"
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "app",
+      "srcPath": "./app",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "core",
+      "srcPath": "./commons/core"
+    },
+    {
+      "name": "network",
+      "srcPath": "./commons/network"
+    },
+    {
+      "name": "database",
+      "srcPath": "./commons/database"
+    },
+    {
+      "name": "crypto",
+      "srcPath": "./commons/crypto"
+    },
+    {
+      "name": "ui",
+      "srcPath": "./commons/ui"
+    },
+    {
+      "name": "auth",
+      "srcPath": "./features/auth"
+    },
+    {
+      "name": "chatlist",
+      "srcPath": "./features/chatlist"
+    },
+    {
+      "name": "chat",
+      "srcPath": "./features/chat"
+    }
+  ]
+}

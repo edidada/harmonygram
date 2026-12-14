@@ -1,0 +1,36 @@
+name: Feature request
+description: Propose a capability or an architectural change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Sketch the design. Mention the module that would own it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Chat / messages
+        - Sync and protocol
+        - Media and attachments
+        - Crypto and privacy
+        - UI / design system
+        - Build, CI and tooling
+        - Documentation
+    validations:
+      required: true

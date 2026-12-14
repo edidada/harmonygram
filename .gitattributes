@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.ets text
+*.ts text
+*.json5 text
+*.png binary
+*.jpg binary
+*.har binary
+*.hap binary

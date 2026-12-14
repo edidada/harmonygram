@@ -1,0 +1,11 @@
+{
+  "modelVersion": "5.0.0",
+  "name": "harmonygram",
+  "version": "0.1.0",
+  "description": "HarmonyGram — an industrial-grade open-source messenger for HarmonyOS NEXT.",
+  "main": "",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {},
+  "devDependencies": {}
+}

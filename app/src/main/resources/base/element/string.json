@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "HarmonyGram entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "HarmonyGram messenger"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "HarmonyGram"
+    },
+    {
+      "name": "permission_background_reason",
+      "value": "Keeps the update channel alive so messages arrive without opening the app"
+    }
+  ]
+}

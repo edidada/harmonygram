@@ -1,0 +1,18 @@
+{
+  "name": "@harmonygram/app",
+  "version": "0.1.0",
+  "description": "HarmonyGram entry HAP: ability, navigation host and app-level wiring.",
+  "main": "",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@harmonygram/core": "file:../commons/core",
+    "@harmonygram/network": "file:../commons/network",
+    "@harmonygram/database": "file:../commons/database",
+    "@harmonygram/crypto": "file:../commons/crypto",
+    "@harmonygram/ui": "file:../commons/ui",
+    "@harmonygram/auth": "file:../features/auth",
+    "@harmonygram/chatlist": "file:../features/chatlist",
+    "@harmonygram/chat": "file:../features/chat"
+  }
+}

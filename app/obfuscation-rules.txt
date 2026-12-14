@@ -1,0 +1,7 @@
+# Release obfuscation rules for the entry HAP.
+# Pages and abilities are resolved by name at runtime; keep their identifiers.
+-enable-property-obfuscation
+-keep-global-name
+-keep-property-name
+-keep-file-name
+-keep-dts ./src/main/ets

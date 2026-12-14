@@ -1,0 +1,13 @@
+{
+  "name": "@harmonygram/chat",
+  "version": "0.1.0",
+  "description": "Conversation feature module: message list, composer and send pipeline.",
+  "main": "index.ets",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@harmonygram/core": "file:../../commons/core",
+    "@harmonygram/ui": "file:../../commons/ui",
+    "@harmonygram/network": "file:../../commons/network"
+  }
+}

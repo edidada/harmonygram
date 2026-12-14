@@ -1,0 +1,11 @@
+# Default owners. Replace with the maintainers of each area.
+* @harmonygram/maintainers
+
+/commons/core/     @harmonygram/core
+/commons/network/  @harmonygram/core
+/commons/database/ @harmonygram/core
+/commons/crypto/   @harmonygram/core
+/features/         @harmonygram/app
+/app/              @harmonygram/app
+/.github/          @harmonygram/maintainers
+/docs/             @harmonygram/maintainers

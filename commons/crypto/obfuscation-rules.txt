@@ -1,0 +1,6 @@
+# HarmonyGram release obfuscation rules for @harmonygram/crypto
+# Keep the public surface of the module stable: Pages and ViewModels are
+# resolved by name at runtime, so their identifiers must survive obfuscation.
+-enable-property-obfuscation
+-keep-global-name
+-keep-property-name

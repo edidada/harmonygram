@@ -1,0 +1,11 @@
+{
+  "name": "@harmonygram/database",
+  "version": "0.1.0",
+  "description": "Local persistence on relationalStore: schema, migrations, message and chat DAOs.",
+  "main": "index.ets",
+  "author": "The HarmonyGram Authors",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@harmonygram/core": "file:../core"
+  }
+}

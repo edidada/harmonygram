@@ -1,0 +1,71 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    name: verify tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run verify
+      - name: Check the tag matches package.json
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "v$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json v$version"
+            exit 1
+          fi
+
+  hap:
+    name: assembleHap
+    needs: verify
+    if: ${{ vars.HARMONY_SDK_READY == 'true' }}
+    runs-on: [self-hosted, linux, x64, harmonyos]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-hap
+          path: app/build/default/outputs/**/*.hap
+          if-no-files-found: error
+
+  publish:
+    name: publish GitHub release
+    needs: [verify, hap]
+    if: always() && needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download HAP (optional)
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: release-hap
+          path: dist
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          assets=(dist/**/*.hap)
+          if [ ${#assets[@]} -gt 0 ]; then
+            gh release create "${GITHUB_REF_NAME}" "${assets[@]}" --generate-notes --title "HarmonyGram ${GITHUB_REF_NAME}"
+          else
+            gh release create "${GITHUB_REF_NAME}" --generate-notes --title "HarmonyGram ${GITHUB_REF_NAME}" \
+              --notes "No HAP attached: the HarmonyOS SDK runner was not available for this tag. Source artifacts only."
+          fi

@@ -1,0 +1,37 @@
+import { defineConfig } from 'vitest/config';
+
+const coreBarrel: string = new URL('./commons/core/index.ts', import.meta.url).pathname;
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@harmonygram/core': coreBarrel
+    }
+  },
+  test: {
+    include: ['commons/**/test/**/*.test.ts', 'features/**/test/**/*.test.ts'],
+    environment: 'node',
+    reporters: ['default'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov'],
+      include: [
+        'commons/core/src/main/ets/protocol/**/*.ts',
+        'commons/network/src/main/ets/policy/**/*.ts',
+        'commons/network/src/main/ets/Transport.ts',
+        'commons/ui/src/main/ets/format/**/*.ts',
+        'features/auth/src/main/ets/AuthViewModel.ts',
+        'features/auth/src/main/ets/AuthApi.ts',
+        'features/chat/src/main/ets/ChatViewModel.ts',
+        'features/chatlist/src/main/ets/ChatListViewModel.ts'
+      ],
+      exclude: ['**/index.ts', '**/Types.ts'],
+      thresholds: {
+        lines: 85,
+        functions: 85,
+        branches: 80,
+        statements: 85
+      }
+    }
+  }
+});

@@ -1,0 +1,93 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+
+jobs:
+  manifests:
+    name: module manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify module graph and resources
+        run: node scripts/check-module-config.mjs
+
+  arkts-rules:
+    name: ArkTS rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static rule gate
+        run: node scripts/check-arkts-rules.mjs
+
+  pr-title:
+    name: conventional title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Enforce Conventional Commits in the PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9.\-]+\))?: .{4,}$'
+          if ! printf '%s' "$TITLE" | grep -Eq "$pattern"; then
+            echo "::error::PR title '$TITLE' is not a Conventional Commit (e.g. 'feat(chat): optimistic send pipeline')"
+            exit 1
+          fi
+          echo "PR title ok: $TITLE"
+
+  unit-tests:
+    name: unit tests (node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Type check (protocol, network, ui, features)
+        run: npm run typecheck
+      - name: Unit tests with coverage
+        run: npm run coverage
+      - name: Upload coverage
+        if: matrix.node == '22'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          if-no-files-found: ignore
+          retention-days: 7
+
+  quality-gate:
+    name: quality gate
+    needs: [manifests, arkts-rules, unit-tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail when any upstream job failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "::error::quality gate failed (manifests/lint/tests)"
+          exit 1
+      - name: Report
+        run: echo "manifests, ArkTS rules and unit tests all succeeded"

@@ -1,0 +1,32 @@
+# --- HarmonyOS / DevEco Studio ---
+.hvigor/
+.idea/
+.cxx/
+build/
+*/build/
+**/oh_modules/
+**/.preview/
+local.properties
+*.har
+*.hap
+*.hsp
+*.app
+*.p7b
+*.p12
+*.cer
+*.csr
+*.key
+*.jks
+node_modules/
+oh_modules/
+
+# --- Node / tooling ---
+coverage/
+dist/
+*.tsbuildinfo
+*.log
+.npmrc.local
+
+# --- OS ---
+.DS_Store
+Thumbs.db

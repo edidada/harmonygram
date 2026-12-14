@@ -1,0 +1,27 @@
+{
+  "name": "harmonygram",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Industrial-grade open-source instant messenger for HarmonyOS NEXT (ArkTS / ArkUI).",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.node.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "coverage": "vitest run --coverage",
+    "lint:arkts": "node scripts/check-arkts-rules.mjs",
+    "lint:modules": "node scripts/check-module-config.mjs",
+    "lint": "npm run lint:arkts && npm run lint:modules",
+    "verify": "npm run typecheck && npm run lint && npm run test",
+    "ci": "npm run verify && npm run coverage"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "^2.1.8",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}
