@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "generatedBy": "scripts/gen-protocol-vectors.mts",
+  "encodeFrames": [
+    {
+      "name": "frame-empty-payload",
+      "msgIdHi": 1,
+      "msgIdLo": 4,
+      "method": "ping",
+      "payloadHex": "",
+      "expectedHex": "04000000010000000470696e6700"
+    },
+    {
+      "name": "frame-auth-send-code",
+      "msgIdHi": 16909060,
+      "msgIdLo": 84281096,
+      "method": "auth.sendCode",
+      "payloadHex": "0b3133383030313338303030",
+      "expectedHex": "08070605040302010d617574682e73656e64436f64650c0b3133383030313338303030"
+    },
+    {
+      "name": "frame-large-payload",
+      "msgIdHi": 1797323520,
+      "msgIdLo": 128,
+      "method": "messages.sendMessage.2",
+      "payloadHex": "00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff",
+      "expectedHex": "8000000000fb206b166d657373616765732e73656e644d6573736167652e324800ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff"
+    }
+  ],
+  "utf8": [
+    {
+      "name": "utf8-0",
+      "text": "",
+      "expectedHex": ""
+    },
+    {
+      "name": "utf8-1",
+      "text": "ascii",
+      "expectedHex": "6173636969"
+    },
+    {
+      "name": "utf8-2",
+      "text": "中文消息",
+      "expectedHex": "e4b8ade69687e6b688e681af"
+    },
+    {
+      "name": "utf8-3",
+      "text": "Grüße",
+      "expectedHex": "4772c3bcc39f65"
+    },
+    {
+      "name": "utf8-4",
+      "text": "emoji 🎉",
+      "expectedHex": "656d6f6a6920f09f8e89"
+    }
+  ],
+  "varUints": [
+    {
+      "name": "varuint-small",
+      "values": [
+        0,
+        1,
+        127
+      ],
+      "expectedHex": "00017f"
+    },
+    {
+      "name": "varuint-boundaries",
+      "values": [
+        128,
+        16383,
+        16384,
+        2097151,
+        2097152
+      ],
+      "expectedHex": "8001ff7f808001ffff7f80808001"
+    },
+    {
+      "name": "varuint-wide",
+      "values": [
+        2147483648,
+        1099511627776,
+        9007199254740991
+      ],
+      "expectedHex": "8080808008808080808020ffffffffffffff0f"
+    }
+  ],
+  "msgIds": [
+    {
+      "name": "msgid-same-second",
+      "nowMs": [
+        1797323520000,
+        1797323520000,
+        1797323520999
+      ],
+      "expected": [
+        {
+          "hi": 1797323520,
+          "lo": 0
+        },
+        {
+          "hi": 1797323520,
+          "lo": 4
+        },
+        {
+          "hi": 1797323520,
+          "lo": 8
+        }
+      ]
+    },
+    {
+      "name": "msgid-second-rollover",
+      "nowMs": [
+        1797323520000,
+        1797323521000,
+        1797323521000
+      ],
+      "expected": [
+        {
+          "hi": 1797323520,
+          "lo": 0
+        },
+        {
+          "hi": 1797323521,
+          "lo": 0
+        },
+        {
+          "hi": 1797323521,
+          "lo": 4
+        }
+      ]
+    },
+    {
+      "name": "msgid-distinct-devices",
+      "nowMs": [
+        1797323600000,
+        1797323600000,
+        1797323600000,
+        1797323600000
+      ],
+      "expected": [
+        {
+          "hi": 1797323600,
+          "lo": 0
+        },
+        {
+          "hi": 1797323600,
+          "lo": 4
+        },
+        {
+          "hi": 1797323600,
+          "lo": 8
+        },
+        {
+          "hi": 1797323600,
+          "lo": 12
+        }
+      ]
+    }
+  ],
+  "pts": [
+    {
+      "name": "pts-in-order",
+      "initial": {
+        "pts": 100,
+        "qts": 0,
+        "seq": 5,
+        "date": 0
+      },
+      "envelopes": [
+        {
+          "seq": 6,
+          "pts": 103,
+          "ptsCount": 3,
+          "qts": 0,
+          "date": 10
+        }
+      ],
+      "outcomes": [
+        "applied"
+      ]
+    },
+    {
+      "name": "pts-gap",
+      "initial": {
+        "pts": 100,
+        "qts": 0,
+        "seq": 5,
+        "date": 0
+      },
+      "envelopes": [
+        {
+          "seq": 6,
+          "pts": 110,
+          "ptsCount": 3,
+          "qts": 0,
+          "date": 10
+        }
+      ],
+      "outcomes": [
+        "pts-gap"
+      ]
+    },
+    {
+      "name": "pts-duplicate-and-seq-gap",
+      "initial": {
+        "pts": 100,
+        "qts": 0,
+        "seq": 5,
+        "date": 0
+      },
+      "envelopes": [
+        {
+          "seq": 6,
+          "pts": 101,
+          "ptsCount": 1,
+          "qts": 0,
+          "date": 10
+        },
+        {
+          "seq": 6,
+          "pts": 101,
+          "ptsCount": 1,
+          "qts": 0,
+          "date": 11
+        },
+        {
+          "seq": 9,
+          "pts": 102,
+          "ptsCount": 1,
+          "qts": 0,
+          "date": 12
+        }
+      ],
+      "outcomes": [
+        "applied",
+        "duplicate",
+        "seq-gap"
+      ]
+    }
+  ]
+}

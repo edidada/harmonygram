@@ -15,12 +15,15 @@
     "lint:arkts": "node scripts/check-arkts-rules.mjs",
     "lint:modules": "node scripts/check-module-config.mjs",
     "lint": "npm run lint:arkts && npm run lint:modules",
-    "verify": "npm run typecheck && npm run lint && npm run test",
-    "ci": "npm run verify && npm run coverage"
+    "verify": "npm run typecheck && npm run lint && npm test && npm run vectors:check",
+    "ci": "npm run verify && npm run coverage",
+    "vectors": "tsx scripts/gen-protocol-vectors.mts",
+    "vectors:check": "npm run vectors && git diff --exit-code spec/hgtp1-vectors.json || (echo \"spec/hgtp1-vectors.json is stale — run npm run vectors and commit it\" && exit 1)"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^2.1.8",
+    "tsx": "^4.23.16",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   }
