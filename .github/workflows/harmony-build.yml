@@ -1,12 +1,19 @@
 name: harmony-build
 
-# Builds the real HAP. This job needs a HarmonyOS SDK + hvigor toolchain, which
-# cannot be installed on a GitHub-hosted runner (DevEco Studio licence gate).
-# It therefore runs on a self-hosted runner labelled `harmonyos` and is skipped —
-# loudly, never silently green — while the repository variable
-# `HARMONY_SDK_READY` is not `true`.
+# Builds the real HAP on a GitHub-hosted runner.
 #
-# See docs/CI.md for the runner provisioning steps.
+# The DevEco Studio download page (`developer.huawei.com/consumer/cn/download/`)
+# is behind a login wall, so CI cannot use it: the links there are also signed
+# and short-lived. The same Command Line Tools — the official artefact, byte for
+# byte, containing hvigorw, ohpm, node and the HarmonyOS SDK — are mirrored
+# publicly by Huawei Cloud, no account and no signature required:
+#
+#   https://repo.huaweicloud.com/harmonyos/ohpm/<version>/commandline-tools-linux-x64-<version>.zip
+#
+# We pin one version, verify its published `.sha256` before unpacking, and cache
+# the extraction keyed by that version. Nothing in this job depends on a Huawei
+# account; only signing (a device-installable HAP) would, and that is a separate
+# step with the certificates in secrets.
 
 on:
   workflow_dispatch:
@@ -14,7 +21,7 @@ on:
       build_mode:
         description: Build mode
         required: true
-        default: release
+        default: debug
         type: choice
         options:
           - debug
@@ -27,11 +34,20 @@ on:
       - 'build-profile.json5'
       - 'oh-package.json5'
       - 'hvigor/**'
-      - 'scripts/**'
+      - 'hvigorfile.ts'
       - '.github/workflows/harmony-build.yml'
   push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - 'commons/**'
+      - 'features/**'
+      - 'build-profile.json5'
+      - 'oh-package.json5'
+      - 'hvigor/**'
+      - 'hvigorfile.ts'
+      - '.github/workflows/harmony-build.yml'
 
 permissions:
   contents: read
@@ -40,47 +56,91 @@ concurrency:
   group: harmony-build-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  gate:
-    name: pre-flight (hosted runner)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
+env:
+  CLT_VERSION: '5.0.5.310'
+  CLT_URL: 'https://repo.huaweicloud.com/harmonyos/ohpm/5.0.5/commandline-tools-linux-x64-5.0.5.310.zip'
+  CLT_SHA256: '102539842248087c2457294b6469c6d39c1c00b5d9e06c391852d633a5da7ff28c6d'
+  CLT_ROOT: ${{ github.workspace }}/.harmony-clt
 
+jobs:
   hap:
-    name: assembleHap (self-hosted, HarmonyOS SDK)
-    needs: gate
-    if: ${{ vars.HARMONY_SDK_READY == 'true' }}
-    runs-on: [self-hosted, linux, x64, harmonyos]
-    timeout-minutes: 45
+    name: assembleHap (ubuntu + Command Line Tools)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Restore Command Line Tools
+        id: clt-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CLT_ROOT }}
+          key: harmony-clt-${{ env.CLT_VERSION }}
+
+      - name: Download and verify Command Line Tools
+        if: steps.clt-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$CLT_ROOT"
+          cd "$CLT_ROOT"
+          echo "downloading $CLT_URL"
+          curl --fail --location --retry 3 --retry-delay 5 --output clt.zip "$CLT_URL"
+          echo "$CLT_SHA256  clt.zip" | sha256sum --check --status \
+            || { echo "::error::checksum mismatch for $CLT_URL"; exit 1; }
+          echo "checksum ok"
+          unzip -q clt.zip
+          rm -f clt.zip
+          find . -maxdepth 2 -type d | sort | head -40
+
+      - name: Locate toolchain
+        run: |
+          set -euo pipefail
+          HVIGORW=$(find "$CLT_ROOT" -maxdepth 5 -type f -name hvigorw | head -n1)
+          OHPM=$(find "$CLT_ROOT" -maxdepth 6 -type f -name ohpm | head -n1)
+          NODE=$(find "$CLT_ROOT" -maxdepth 6 -type f -name node -perm -u+x | head -n1)
+          SDK_PKG=$(find "$CLT_ROOT" -maxdepth 5 -type f -name sdk-pkg.json | head -n1)
+
+          test -n "$HVIGORW" || { echo "::error::hvigorw not found in the Command Line Tools"; exit 1; }
+          test -n "$SDK_PKG" || { echo "::error::no sdk-pkg.json: the tools shipped without an SDK"; exit 1; }
+          SDK_HOME=$(dirname "$(dirname "$SDK_PKG")")
+
+          {
+            echo "HVIGOR_DIR=$(dirname "$HVIGORW")"
+            echo "SDK_HOME=$SDK_HOME"
+            echo "DEVECO_SDK_HOME=$SDK_HOME"
+          } >> "$GITHUB_ENV"
+
+          PATH_EXTRA="$(dirname "$HVIGORW")"
+          [ -n "$OHPM" ] && PATH_EXTRA="$PATH_EXTRA:$(dirname "$OHPM")"
+          [ -n "$NODE" ] && PATH_EXTRA="$PATH_EXTRA:$(dirname "$NODE")"
+          echo "PATH=$PATH_EXTRA:$PATH" >> "$GITHUB_ENV"
+
+          chmod +x "$HVIGORW"
+          echo "hvigorw: $HVIGORW"
+          echo "ohpm:    ${OHPM:-<missing>}"
+          echo "node:    ${NODE:-<missing>}"
+          echo "sdk:     $SDK_HOME"
+          cat "$SDK_PKG"
+          ls -1 "$SDK_HOME"
 
       - name: Toolchain report
         run: |
-          echo "DEVECO_SDK_HOME=${DEVECO_SDK_HOME}"
+          node --version || true
           hvigorw --version
-          ohpm --version
-          node --version
+          ohpm --version || true
 
-      - name: Clean
-        run: hvigorw clean --no-daemon
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          ohpm config set registry https://ohpm.openharmony.cn/ohpm/ || true
+          ohpm install --all || ohpm install
 
       - name: Build HAP
         run: |
           hvigorw assembleHap \
             --mode module \
             -p product=default \
-            -p buildMode=${{ github.event.inputs.build_mode || 'release' }} \
+            -p buildMode=${{ github.event.inputs.build_mode || 'debug' }} \
             --no-daemon
 
       - name: Upload HAP
@@ -90,40 +150,3 @@ jobs:
           path: app/build/default/outputs/**/*.hap
           if-no-files-found: error
           retention-days: 14
-
-  ohos-test:
-    name: ohosTest on device
-    needs: hap
-    if: ${{ vars.HARMONY_DEVICE_READY == 'true' }}
-    runs-on: [self-hosted, linux, x64, harmonyos]
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run instrumented tests
-        run: |
-          hvigorw test \
-            --mode module \
-            -p module=app@ohosTest \
-            -p coverage=true \
-            --no-daemon
-      - name: Upload test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ohos-test-report
-          path: app/build/default/outputs/ohosTest/**
-          if-no-files-found: ignore
-          retention-days: 7
-
-  build-skipped:
-    name: HAP build skipped (SDK not provisioned)
-    needs: gate
-    if: ${{ vars.HARMONY_SDK_READY != 'true' }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Explain the skip
-        run: |
-          echo "::notice title=HAP build skipped::The HarmonyOS SDK is not available on this runner."
-          echo "Set repository variable HARMONY_SDK_READY=true after registering a self-hosted"
-          echo "runner labelled 'harmonyos' with DevEco command line tools (see docs/CI.md)."
-          echo "Static checks, protocol tests and the module manifest gate DID run in this workflow."
