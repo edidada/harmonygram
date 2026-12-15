@@ -130,10 +130,14 @@ final class DoubleRatchetTests: XCTestCase {
         _ = try bob.decrypt(header: a1.header, ciphertext: a1.ciphertext)
 
         let restored = try DoubleRatchetSession.fromState(bob.exportState(), primitives: ScriptedDh(seeds: [77]))
-        let b1 = try restored.encrypt(text("still here"))
-        XCTAssertEqual(try alice.decrypt(header: b1.header, ciphertext: b1.ciphertext), text("still here"))
+        // A restore must reproduce the state exactly, before anything is sent.
         XCTAssertEqual(restored.storedKeyCount, bob.storedKeyCount)
         XCTAssertEqual(restored.sendingCounter, bob.sendingCounter)
+        XCTAssertEqual(restored.receivingCounter, bob.receivingCounter)
+        XCTAssertEqual(restored.currentPublicKey, bob.currentPublicKey)
+
+        let b1 = try restored.encrypt(text("still here"))
+        XCTAssertEqual(try alice.decrypt(header: b1.header, ciphertext: b1.ciphertext), text("still here"))
     }
 
     func testHeaderCodecRoundTrip() throws {
