@@ -22,6 +22,8 @@
  * must never import `@ohos.*` APIs.
  */
 
+import { MessageMedia } from './Media';
+
 /**
  * 64-bit message identifier carried as two unsigned 32-bit halves.
  *
@@ -57,6 +59,8 @@ export interface ChatMessage {
   readonly outgoing: boolean;
   readonly editedAt?: number;
   readonly deleted: boolean;
+  /** Attachment descriptor when the message carries media instead of text. */
+  readonly media?: MessageMedia;
 }
 
 /** Full client side conversation index. Immutable by contract. */

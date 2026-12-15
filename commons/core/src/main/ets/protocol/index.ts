@@ -44,4 +44,46 @@ export {
   totalUnread
 } from './UpdateReducer';
 
+export {
+  MEDIA_FLAGS_ALL,
+  MEDIA_FLAG_DIMENSIONS,
+  MEDIA_FLAG_DURATION,
+  MEDIA_FLAG_THUMBNAIL,
+  MediaKind,
+  MediaOptions,
+  MessageMedia,
+  describeMedia,
+  formatBytes,
+  formatDuration,
+  makeMedia,
+  readMedia,
+  validateMedia,
+  writeMedia
+} from './Media';
+
+export {
+  Contact,
+  ContactHit,
+  ContactMatchReason,
+  initialsOf,
+  isSubsequence,
+  normalizeSearchText,
+  scoreContact,
+  searchContacts
+} from '../contacts/Contacts';
+
+export {
+  ChainStep,
+  MAX_SKIP,
+  RatchetPrimitives,
+  SECRET_VERSION,
+  SecretChatSession,
+  SecretEnvelope,
+  SecretRole,
+  advanceChain,
+  deriveSessionKeys,
+  readSecretEnvelope,
+  writeSecretEnvelope
+} from '../crypto/ChainRatchet';
+
 export { LogLevel, LogSink, Logger } from '../log/Logger';

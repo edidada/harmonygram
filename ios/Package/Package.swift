@@ -16,9 +16,17 @@ let package = Package(
         .library(name: "HarmonygramCore", targets: ["HarmonygramCore"]),
         .library(name: "HarmonygramAPI", targets: ["HarmonygramAPI"])
     ],
+    dependencies: [
+        // CryptoKit-compatible primitives that also build on Linux, which is what
+        // lets CI run the secret-chat tests without a macOS runner.
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0")
+    ],
     targets: [
         .target(
             name: "HarmonygramCore",
+            dependencies: [
+                .product(name: "Crypto", package: "swift-crypto")
+            ],
             path: "Sources/HarmonygramCore"
         ),
         .target(

@@ -122,7 +122,8 @@ public enum ChatStore {
             text: text,
             outgoing: original.outgoing,
             editedAt: editedAt,
-            deleted: original.deleted
+            deleted: original.deleted,
+            media: original.media
         )
 
         var next = state
@@ -148,7 +149,8 @@ public enum ChatStore {
                 text: "",
                 outgoing: message.outgoing,
                 editedAt: message.editedAt,
-                deleted: true
+                deleted: true,
+                media: message.media
             )
         }
 
@@ -202,6 +204,10 @@ public enum ChatStore {
     private static func preview(of message: ChatMessage?) -> String {
         guard let message else { return "" }
         if message.deleted { return "[deleted]" }
+        if let media = message.media {
+            let label = describeMedia(media)
+            return message.text.isEmpty ? label : "\(label) \(message.text)"
+        }
         if message.text.count > previewLimit {
             return String(message.text.prefix(previewLimit)) + "…"
         }

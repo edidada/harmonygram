@@ -72,6 +72,8 @@ public struct ChatMessage: Hashable, Sendable {
     public let outgoing: Bool
     public let editedAt: Int64?
     public let deleted: Bool
+    /// Attachment descriptor when the message carries media instead of plain text.
+    public let media: MessageMedia?
 
     public init(
         msgId: MsgId,
@@ -81,7 +83,8 @@ public struct ChatMessage: Hashable, Sendable {
         text: String,
         outgoing: Bool,
         editedAt: Int64? = nil,
-        deleted: Bool = false
+        deleted: Bool = false,
+        media: MessageMedia? = nil
     ) {
         self.msgId = msgId
         self.chatId = chatId
@@ -91,6 +94,7 @@ public struct ChatMessage: Hashable, Sendable {
         self.outgoing = outgoing
         self.editedAt = editedAt
         self.deleted = deleted
+        self.media = media
     }
 }
 

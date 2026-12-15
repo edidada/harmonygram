@@ -6,6 +6,7 @@
 import { ChatMessage, ChatState, ChatSummary, MsgId } from './Types';
 import { compareMsgId } from './MsgId';
 import { ProtocolError } from './Bytes';
+import { describeMedia } from './Media';
 
 export interface NewMessage {
   readonly kind: 'newMessage';
@@ -98,6 +99,11 @@ function previewOf(message: ChatMessage | undefined): string {
   }
   if (message.deleted) {
     return '[deleted]';
+  }
+  if (message.media !== undefined) {
+    const caption: string = message.text;
+    const label: string = describeMedia(message.media);
+    return caption.length === 0 ? label : `${label} ${caption}`;
   }
   return message.text.length > 120 ? `${message.text.slice(0, 120)}…` : message.text;
 }
