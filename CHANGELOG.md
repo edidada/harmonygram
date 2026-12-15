@@ -9,6 +9,7 @@
 - 媒体缩略图：`MediaUris`（按 `fileId` 索引本机副本）+ `MessageBubble` 真实渲染——已发送/已选中的照片与视频显示图片本身，没有副本时仍退回带标签的占位块，不会出现裂图。
 - CI：`ubuntu-latest` 上用公开镜像的 Command Line Tools 真编 HAP（含 `sha256` 校验与缓存），`windows-latest` 承担清单门禁、ArkTS 规则与单测；`release.yml` 复用同一条构建，不再需要自托管机器才附产物。
 - 可选的自托管 Windows 构建 job（`HARMONY_WIN_READY`）：公开镜像只有 Linux 版工具链，Windows 出 HAP 必须有装了 DevEco Studio 的机器。
+- 托管 `windows-latest` 也能编 HAP：`HARMONY_WIN_TOOLCHAIN_URL` 指向一个含 `sdk/`、`hvigorw.bat`、`ohpm.bat`、`node.exe` 的包即可，`scripts/pack-win-toolchain.ps1` 负责从本机 DevEco 裁剪打包（约 1.2 GB，跳过 native 与 previewer）。
 
 ### Fixed
 

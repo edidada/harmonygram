@@ -92,7 +92,7 @@ Demo 构建使用离线回声通道（`EchoSendChannel`），登录时输入任�
 | `release.yml` | `v*.*.*` tag | 版本一致性校验、复用 `harmony-build` 出 HAP、发布 GitHub Release 并附上产物 | 否 |
 | `codeql.yml` | PR / 每周 | JavaScript/TypeScript 静态安全分析 | 否 |
 
-鸿蒙工具链本身可以从华为云公开镜像拉到托管 runner 上（`repo.huaweicloud.com/harmonyos/ohpm/`），所以 `assembleHap` 就在 `ubuntu-latest` 上真跑，产物是 `harmonygram-hap` artifact。`windows-latest` 承担静态门禁与单测——它能跑 Node 侧的一切，但装不出 Windows 版 ark 编译器（公开镜像只发 Linux 版 Command Line Tools），HAP 在 Windows 上只能靠带 DevEco Studio 的自托管机器。首次编译才暴露的那些 ArkTS 硬约束记在 [docs/CI.md](docs/CI.md)。
+鸿蒙工具链本身可以从华为云公开镜像拉到托管 runner 上（`repo.huaweicloud.com/harmonyos/ohpm/`），所以 `assembleHap` 就在 `ubuntu-latest` 上真跑，产物是 `harmonygram-hap` artifact。`windows-latest` 默认承担静态门禁与单测；想让它也编 HAP，只缺 Windows 版 SDK——把工具链包放成一个可下载的地址、设 `HARMONY_WIN_TOOLCHAIN_URL` 即可（`scripts/pack-win-toolchain.ps1` 负责打包），见 [docs/CI.md](docs/CI.md)。
 
 ## 质量门槛
 

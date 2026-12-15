@@ -8,14 +8,50 @@
 | L2 逻辑单测 | `ubuntu-latest`（Node 20/22）+ `windows-latest`（Node 22） | 协议内核、传输策略、ViewModel、覆盖率阈值 |
 | L3 HAP 编译 | `ubuntu-latest` + 可选的自托管 Windows | `ohpm install --all` → `hvigorw assembleHap` → HAP artifact |
 
-## GitHub 支持 Windows runner，但编不了 HAP
+## Windows runner：能跑什么，缺什么
 
-`windows-latest` 是真的 Windows Server 实例，跑 L1/L2 完全没问题，矩阵里已经加了。但鸿蒙编译链在 Windows 上有两个硬约束：
+`windows-latest` 是真的 Windows Server 实例，L1/L2 全在它上面跑（矩阵里已有）。编 HAP 缺的不是 runner，是**Windows 那一半 SDK**：
 
-1. SDK 里的编译器是**按平台分开的原生二进制**（`es2abc.exe`、`restool.exe`、`ark_disasm.exe` 对 `es2abc`、`restool`、`ark_disasm`），Linux 版 SDK 里没有 `.exe`。
-2. 华为云公开镜像 `repo.huaweicloud.com/harmonyos/ohpm/` 只发 `commandline-tools-linux-x64-*.zip`，四个版本（5.0.2 / 5.0.3 / 5.0.5 / 5.1.0）都是 Linux；Windows 版 Command Line Tools 只在登录墙后的官方下载页。
+1. SDK 里的编译器是按平台分的原生二进制（`es2abc.exe`、`restool.exe`、`ark_disasm.exe` 对 `es2abc`、`restool`、`ark_disasm`），Linux 版包里没有 `.exe`。
+2. 华为云公开镜像 `repo.huaweicloud.com/harmonyos/ohpm/` 只发 `commandline-tools-linux-x64-*.zip`（5.0.2 / 5.0.3 / 5.0.5 / 5.1.0 全是 Linux）；Windows 版 Command Line Tools 只在登录墙后的官方下载页。
 
-所以托管 `windows-latest` 上装不出能用的 SDK。想在 Windows 上出 HAP，只有带 DevEco Studio 的机器（自托管 runner 或本机）。
+所以你只要补上"那半个 SDK"，托管 `windows-latest` 就能直接编，不需要自托管机器。`hap-windows-hosted` 这个 job 就是为此准备的，它只在你给出工具链包之后才启用。
+
+### 你需要提供什么
+
+一样东西：**Windows 版工具链的压缩包，以及一个 CI 能匿名（或凭 token）下载的地址。**
+
+包里只要包含这四样，job 会自己 `find` 出来，不关心目录层级：
+
+| 需要的 | 说明 |
+| --- | --- |
+| `sdk-pkg.json` | 在 `sdk\default\` 下；它所在目录往上两级就是 `DEVECO_SDK_HOME` |
+| `hvigorw.bat` | 在 `tools\hvigor\bin\` 下 |
+| `ohpm.bat` | 在 `tools\ohpm\bin\` 下（`@ohos/ohpm` 不在任何公共 registry，必须随包给） |
+| `node.exe` | 在 `tools\node\` 下 |
+
+两种来源，任选：
+
+- **官方 Command Line Tools（推荐，最小）**：登录下载页取 Windows 版 CLT，解压后 `command-line-tools\` 里就是 `bin\` + `sdk\` + `tool\node\`，直接打包即可。
+- **自己机器上的 DevEco Studio**：用仓库里的脚本裁剪打包，会跳过 IDE、previewer 和 2.6 GB 的 native 工具链：
+
+  ```powershell
+  .\scripts\pack-win-toolchain.ps1
+  # 默认读 D:\Program Files\Huawei\DevEco Studio，输出到桌面，打印 sha256
+  ```
+
+  实测各部分体积：`openharmony\{ets 304, js 197, toolchains 177}` + `hms\{ets 115, toolchains 28}` + `hvigor 230` + `ohpm 86` + `node 99`，合计约 **1.2 GB**（原始），zip 后更小；完整的 `sdk\default` 是 6.9 GB，其中 2.8 GB 是 native、0.7 GB 是 previewer，ArkTS 应用用不到。
+
+放哪里都行，只要 URL 能直下。私有 release asset 是许可上最干净的做法（SDK 不允许公开再分发），此时再给一个有 `repo` 权限的 token：
+
+| 仓库设置 | 值 | 作用 |
+| --- | --- | --- |
+| Variable `HARMONY_WIN_TOOLCHAIN_URL` | `https://api.github.com/repos/<owner>/<private-repo>/releases/assets/<id>` | 工具链包地址；设了它 job 才启用 |
+| Variable `HARMONY_WIN_TOOLCHAIN_KEY` | 任意版本串，如 `26.0.1` | `actions/cache` 的 key；换包必须换它，否则命中旧缓存 |
+| Variable `HARMONY_WIN_TOOLCHAIN_SHA256` | 64 位十六进制，可留空 | 校验下载包 |
+| Secret `HARMONY_WIN_TOOLCHAIN_TOKEN` | PAT（仅私有资产需要） | 下载时带 `Authorization: Bearer` |
+
+产物是 `harmonygram-hap-windows-hosted` artifact。第一次跑要先下载 1 GB 级工具链，之后走缓存；Windows runner 按 2 倍分钟计费。
 
 ## 工具链从哪来（Linux 托管 runner）
 
