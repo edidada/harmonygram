@@ -31,7 +31,7 @@ jobs:
       - name: Try installing Ubuntu (no launch)
         shell: pwsh
         run: |
-          wsl --install --no-launch --distribution Ubuntu --quiet
+          wsl --install --no-launch --distribution Ubuntu
           wsl --set-default-version 2
           wsl -l -v
 
