@@ -12,6 +12,7 @@ export {
   SendChannel,
   SendState
 } from './src/main/ets/ChatViewModel';
+export { MediaUris } from './src/main/ets/MediaUris';
 export { MessageComposer } from './src/main/ets/MessageComposer';
 export {
   MAX_ATTACHMENT_BYTES,

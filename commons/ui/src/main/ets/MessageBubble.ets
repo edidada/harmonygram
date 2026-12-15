@@ -24,6 +24,16 @@ export struct MessageBubble {
   @Prop mediaKind: number = 0;
   /** Pre-formatted media subtitle, e.g. `1280×720 · 2.4 MB` or `0:09`. */
   @Prop mediaLine: string = '';
+  /**
+   * Local file uri for a photo or the poster frame of a video, when one has
+   * been downloaded (or picked) on this device. Empty means "not here yet":
+   * the bubble then shows the labelled box, never a broken image.
+   */
+  @Prop mediaUri: string = '';
+
+  private hasThumbnail(): boolean {
+    return this.mediaUri.length > 0 && (this.mediaKind === 1 || this.mediaKind === 4);
+  }
 
   private mediaLabel(): string {
     switch (this.mediaKind) {
@@ -52,10 +62,20 @@ export struct MessageBubble {
       Column({ space: Theme.spaceXs }) {
         if (this.mediaKind > 0 && !this.deleted) {
           Column({ space: 2 }) {
-            Text(this.mediaKind === 3 ? `▶ ${this.mediaLabel()}` : this.mediaLabel())
-              .fontSize(this.mediaKind === 3 ? Theme.fontBody : Theme.fontCaption)
-              .fontColor(this.outgoing ? '#EAF1FF' : Theme.textSecondary)
-            if (this.mediaLine.length > 0) {
+            if (this.hasThumbnail()) {
+              // The local copy of the file is on disk, so the bubble shows the
+              // picture itself instead of a labelled box.
+              Image(this.mediaUri)
+                .width('100%')
+                .height('100%')
+                .objectFit(ImageFit.Cover)
+                .borderRadius(6)
+            } else {
+              Text(this.mediaKind === 3 ? `▶ ${this.mediaLabel()}` : this.mediaLabel())
+                .fontSize(this.mediaKind === 3 ? Theme.fontBody : Theme.fontCaption)
+                .fontColor(this.outgoing ? '#EAF1FF' : Theme.textSecondary)
+            }
+            if (this.mediaLine.length > 0 && !this.hasThumbnail()) {
               Text(this.mediaLine)
                 .fontSize(Theme.fontCaption)
                 .fontColor(this.outgoing ? '#C9DBFF' : Theme.textSecondary)
@@ -65,6 +85,7 @@ export struct MessageBubble {
           .height(this.isWideMedia() ? 126 : 40)
           .justifyContent(FlexAlign.Center)
           .alignItems(HorizontalAlign.Center)
+          .clip(true)
           .backgroundColor(this.outgoing ? '#4A90F8' : Theme.surface)
           .borderRadius(Theme.radiusMd)
         }

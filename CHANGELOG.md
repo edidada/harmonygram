@@ -6,6 +6,18 @@
 
 ### Added
 
+- 媒体缩略图：`MediaUris`（按 `fileId` 索引本机副本）+ `MessageBubble` 真实渲染——已发送/已选中的照片与视频显示图片本身，没有副本时仍退回带标签的占位块，不会出现裂图。
+- CI：`ubuntu-latest` 上用公开镜像的 Command Line Tools 真编 HAP（含 `sha256` 校验与缓存），`windows-latest` 承担清单门禁、ArkTS 规则与单测；`release.yml` 复用同一条构建，不再需要自托管机器才附产物。
+- 可选的自托管 Windows 构建 job（`HARMONY_WIN_READY`）：公开镜像只有 Linux 版工具链，Windows 出 HAP 必须有装了 DevEco Studio 的机器。
+
+### Fixed
+
+- HAP 第一次真正编译暴露的问题：缺 `AppScope/app.json5`；`.ts` 引用 `.ets` 入口（`@harmonygram/core` 改为单一 `.ts` barrel）；`TransportError` 跨 `.ts`/`.ets` 当 `Error` 传；`Avatar.size`、`onAttach` 撞内置 attribute；`@Entry` 根节点不是容器；`ForEach` 收到 `ReadonlyArray`。
+- HUKS：`HUKS_TAG_KEY_PURPOSE` 不存在（应为 `HUKS_TAG_PURPOSE`），`HUKS_TAG_AE_TAG_LEN` 在 API 13 上没有，`updateSession` 收 `Uint8Array` 而非 `ArrayBuffer`，`outData` 是可选的。
+- HKDF/GCM：输入密钥材料自 API 12 起在 `HKDFSpec.key` 里、`generateSecretSync` 只收 spec；`GcmParamsSpec` 必填 `algName`。
+
+### Added
+
 - 文件服务（两岸同时实现）：以**偏移量**为契约的分片断点续传。
   - `commons/core/files/FileTransfer.ts` 与 `FileTransfer.swift`：`FileUploader`（allocate → 循环分片 → 以服务端 `committed` 为进度，无进展按 250ms 起步、上限 8s 退避重试，超 `maxAttempts` 抛错而不是假装成功）、`FileDownloader`（窗口下载 + SHA-256 校验）、`hashSource` 流式摘要；
   - `Sha256.ts` / `Checksum.swift`：增量 SHA-256（FIPS 180-4），2 GB 视频不入内存；

@@ -18,7 +18,7 @@ import { HttpTransport, RetryPolicy, RpcClient } from '@harmonygram/network';
 import { OhosRatchetPrimitives, randomBytes } from '@harmonygram/crypto';
 import { AuthViewModel, PhoneAuthService } from '@harmonygram/auth';
 import { ChatListViewModel } from '@harmonygram/chatlist';
-import { ChatViewModel, SecretChatViewModel, SendChannel } from '@harmonygram/chat';
+import { ChatViewModel, MediaUris, SecretChatViewModel, SendChannel } from '@harmonygram/chat';
 import { ContactsViewModel } from '@harmonygram/contacts';
 
 const TAG: string = 'AppRuntime';
@@ -49,6 +49,8 @@ export class AppRuntime {
   readonly authModel: AuthViewModel;
   readonly channel: SendChannel = new EchoSendChannel();
   readonly contactsModel: ContactsViewModel = new ContactsViewModel(AppRuntime.demoDirectory());
+  /** Local copies of attachments picked on this device, keyed by fileId. */
+  readonly mediaUris: MediaUris = new MediaUris();
   private readonly ratchet: OhosRatchetPrimitives = new OhosRatchetPrimitives();
 
   private readonly transport: HttpTransport = new HttpTransport(ENDPOINT);

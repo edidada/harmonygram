@@ -4,7 +4,7 @@
  */
 
 import { router } from '@kit.ArkUI';
-import { ChatItem, ChatPage, ChatViewModel, MediaPicker, PickedFile, SecretChatViewModel, toMedia } from '@harmonygram/chat';
+import { ChatItem, ChatPage, ChatViewModel, MediaPicker, MediaUris, PickedFile, SecretChatViewModel, toMedia } from '@harmonygram/chat';
 import { MessageMedia, MsgId, Logger } from '@harmonygram/core';
 import { AppRuntime } from '../runtime/AppRuntime';
 
@@ -32,11 +32,13 @@ struct ChatPageEntry {
   private model: ChatViewModel | null = null;
   private secret: SecretChatViewModel | null = null;
   private nextFileId: number = FIRST_FILE_ID;
+  private uris: MediaUris = new MediaUris();
 
   aboutToAppear(): void {
     const params: ChatPageParams = router.getParams() as ChatPageParams;
     const runtime: AppRuntime = AppRuntime.instance();
     const model: ChatViewModel = runtime.createChatModel(params.chatId);
+    this.uris = runtime.mediaUris;
     const secret: SecretChatViewModel = runtime.createSecretModel(params.chatId);
     this.model = model;
     this.secret = secret;
@@ -103,6 +105,7 @@ struct ChatPageEntry {
     if (media === null) {
       return;
     }
+    this.uris.put(media.fileId, picked.uri);
     this.nextFileId += 1;
     await model.sendMedia(media);
   }
@@ -110,6 +113,7 @@ struct ChatPageEntry {
   build() {
     Column() {
       ChatPage({
+        uri: this.uris,
         title: this.secretActive ? `${this.title} · 加密` : this.title,
         items: this.items,
         failedCount: this.failedCount,

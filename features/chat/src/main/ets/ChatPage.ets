@@ -14,6 +14,7 @@ import {
 } from '@harmonygram/core';
 import { MessageBubble, Theme, formatBubbleTime } from '@harmonygram/ui';
 import { ChatItem } from './ChatViewModel';
+import { MediaUris } from './MediaUris';
 import { MessageComposer } from './MessageComposer';
 import { SecretBanner } from './SecretBanner';
 
@@ -32,6 +33,9 @@ export struct ChatPage {
   @Prop secretActive: boolean = false;
   @Prop secretClosed: boolean = false;
   @Prop secretFingerprint: string = '';
+
+  /** Local attachment copies; the page that owns the model fills this in. */
+  uri: MediaUris = new MediaUris();
 
   onBack: () => void = () => {};
   onSend: (text: string) => void = () => {};
@@ -123,7 +127,8 @@ export struct ChatPage {
                 pending: item.state === 'pending',
                 failed: item.state === 'failed',
                 mediaKind: item.message.media === undefined ? 0 : item.message.media.kind,
-                mediaLine: this.mediaLineOf(item.message)
+                mediaLine: this.mediaLineOf(item.message),
+                mediaUri: this.uri.uriOf(item.message.media === undefined ? undefined : item.message.media.fileId)
               })
             }
             .onClick(() => {
