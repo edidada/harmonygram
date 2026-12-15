@@ -23,7 +23,8 @@
 
 ## 0.3 — 多端与媒体
 
-- [ ] 附件上传/下载（分片、断点续传、进度回显）——描述符与 UI 已就位，缺文件服务
+- [x] 文件服务（协议 + 客户端）：偏移量契约的分片上传/下载、断点续传、流式 SHA-256 校验（`files/FileTransfer.ts`、`FileTransfer.swift`、`FileRpcTransport.ets`、`FileServiceClient.swift`）
+- [ ] 上传进度回显与下载落盘接入会话页（服务层已就位，UI 仍走占位块）
 - [ ] 图片/视频缩略图与懒加载（现在渲染的是占位块 + 尺寸/时长/大小副标题）
 - [ ] 多端已读与已删除同步
 - **判据**：两端同时在线，一端删除，另一端 2 秒内消失且刷新后不复活。
@@ -38,8 +39,8 @@
 
 - [x] 对称链棘轮 + 乱序容忍 + 重放拒绝（`commons/core/crypto/ChainRatchet.ts`、`SecretChat.swift`）
 - [ ] 真正的握手：X25519 公钥交换、salt 绑定、指纹核对（现在 App 内是明确标注的本地演示会话）
-- [ ] DH ratchet 步骤与 post-compromise security
-- [ ] skipped key 持久化（现在只在内存，重启即失）
+- [x] DH ratchet 步骤与 post-compromise security（`crypto/DoubleRatchet.ts`、`DoubleRatchet.swift`，含快照恢复与 PCS 断言）
+- [ ] skipped key 持久化（现在只在内存，重启即失；`exportState()/fromState()` 只提供形状）
 - [ ] 群聊 Sender Keys 与密钥轮换
 - [ ] 第三方审计
 - **判据**：抓包无法还原明文；中间人替换公钥时双端必然出现告警。

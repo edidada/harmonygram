@@ -126,3 +126,55 @@ AAD    = version(u8) || sessionId(LE4) || counter(LE4)
 - 握手（X25519 + 指纹核对）在密钥交换层完成，客户端不会为"对端不在场"的会话伪造一个绿锁；离线演示模式的会话在 UI 上明确标注"未与对端协商"。
 
 拒绝条件：重放（counter 已过窗口）、超前超过 `MAX_SKIP=2000`、跨 sessionId、GCM tag 校验失败。每次解密失败都会把原因暴露给调用方并记在会话状态里，而不是静默丢包。
+
+## 文件服务：以偏移量为契约
+
+文件传输不按"块"定义，而按**偏移量**定义。这条规则是整个断点续传的地基：
+
+| 方法 | 请求 | 响应 |
+| --- | --- | --- |
+| `files.allocate` | size、sha256、mime | 文件 id（同一摘要幂等） |
+| `files.uploadChunk` | fileId、offset、bytes | 服务端**已落盘**的偏移量 |
+| `files.downloadRange` | fileId、offset、length | 该区间的字节，仅 EOF 可短读 |
+
+客户端从不相信自己的进度：上传循环读 `committed`，只要它比上次大就从那里继续，相等即视为"服务端没存住"、按退避重试，超过 `maxAttempts` 直接抛错。进程被杀、socket 断开、网络切换之后，重连只要再问一次偏移量即可继续——这也是为什么不把"发送第 N 块"当作状态。
+
+失败分类：`committed` 落在 `[offset, offset+len]` 之外是协议违例（不可重试），区间返回空是暂时性故障（可重试），5xx/408/429 可重试、4xx 不可重试。下载结束前必须校验 SHA-256：偏移算术可以自洽，而服务端上的字节完全可能属于另一个版本的文件。
+
+HTTP 绑定（`commons/network/FileRpcTransport.ets` 与 `ios/Package/.../FileServiceClient.swift`）：
+
+```
+POST /files                     X-File-Size / X-File-Sha256 / X-File-Mime -> 十进制 fileId
+PUT  /files/{id}?offset=N       body = 分片            -> 十进制已落盘偏移量
+GET  /files/{id}?offset=N&length=M                     -> 字节
+```
+
+摘要算法是增量 SHA-256（FIPS 180-4），按流计算，2 GB 视频不会被读进内存。切片默认 256 KiB：这是"单请求开销"与"续传粒度"的折中。
+
+## Double Ratchet 与 post-compromise security
+
+链棘轮能保证前向安全，但保证不了**被攻破之后**的安全：长期密钥或完整状态一旦泄露，后续消息全部可读。DH 棘轮补的就是这一段。
+
+```
+RK0    = HKDF-SHA256(sharedSecret, sessionSalt(sessionId), "hgtp1-double-ratchet-root-v1", 32)
+RK',CK = HKDF-SHA256(X25519(自身私钥, 对端棘轮公钥), salt=RK, info 同上, 64)  → 拆 32/32
+MK     = HMAC-SHA256(CK, 0x01)      CK' = HMAC-SHA256(CK, 0x02)
+nonce  = sessionId(LE4) || counter(LE4) || 0^4
+```
+
+头布局（同时是 AAD，逐字段绑定）：`version(u8) || sessionId(LE4) || previousChainLength(LE4) || counter(LE4) || block(ratchetPub, 32)`。头被改写一位，GCM 校验就失败——投递方无法把消息"搬"到另一条链上。
+
+一次棘轮步骤（收到新的对端公钥时）：
+
+1. 先用 `previousChainLength` 把旧接收链上"对端已经跳过"的消息密钥全部存下（`chainTag:counter` → MK），否则在途消息会永久不可解。
+2. 用旧自身私钥 × 新对端公钥推进 root，得到接收链。
+3. 生成新的自身密钥对，再用它 × 同一对端公钥推进 root，得到发送链。
+
+第 3 步是 PCS 的来源：攻击者手里的 root 已经被第 2 步作废，而第 3 步需要的私钥是在窃取**之后**才生成的。测试里把这句写成了可执行断言：偷走完整快照的攻击者能读窃取前后的在途消息（这部分损失是暂时的、也是定义的一部分），但读不了受害者棘轮之后发出的消息。
+
+边界，明确写下来：
+
+- 无 header encryption，无 X3DH prekey bundle（初始共享密钥由调用方提供）；没有这两样，元数据仍然可见，首次会话建立也不抗中间人。
+- skipped key 只在内存，`exportState()`/`fromState()` 提供了持久化形状，但落盘加密要调用方负责。
+- 上限：`RATCHET_MAX_SKIP=2000` 窗口、`RATCHET_MAX_STORED_KEYS=1000` 存储上限，超限即抛错而不是静默丢消息。
+- 未审计。
