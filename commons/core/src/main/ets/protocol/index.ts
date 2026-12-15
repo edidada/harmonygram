@@ -44,4 +44,81 @@ export {
   totalUnread
 } from './UpdateReducer';
 
+export {
+  MEDIA_FLAGS_ALL,
+  MEDIA_FLAG_DIMENSIONS,
+  MEDIA_FLAG_DURATION,
+  MEDIA_FLAG_THUMBNAIL,
+  MediaKind,
+  MediaOptions,
+  MessageMedia,
+  describeMedia,
+  formatBytes,
+  formatDuration,
+  makeMedia,
+  readMedia,
+  validateMedia,
+  writeMedia
+} from './Media';
+
+export {
+  Contact,
+  ContactHit,
+  ContactMatchReason,
+  initialsOf,
+  isSubsequence,
+  normalizeSearchText,
+  scoreContact,
+  searchContacts
+} from '../contacts/Contacts';
+
+export {
+  ChainStep,
+  MAX_SKIP,
+  RatchetPrimitives,
+  SECRET_VERSION,
+  SecretChatSession,
+  SecretEnvelope,
+  SecretRole,
+  advanceChain,
+  deriveSessionKeys,
+  readSecretEnvelope,
+  writeSecretEnvelope
+} from '../crypto/ChainRatchet';
+
+export { Sha256, sha256Hex } from '../crypto/Sha256';
+
+export {
+  DoubleRatchetSession,
+  DhKeyPair,
+  DhPrimitives,
+  FullRatchetPrimitives,
+  RATCHET_KEY_BYTES,
+  RATCHET_MAX_SKIP,
+  RATCHET_MAX_STORED_KEYS,
+  RATCHET_VERSION,
+  RatchetHeader,
+  RatchetMessage,
+  RatchetSnapshot,
+  ratchetAad,
+  ratchetNonce,
+  readRatchetHeader,
+  writeRatchetHeader
+} from '../crypto/DoubleRatchet';
+
+export {
+  DEFAULT_CHUNK_BYTES,
+  DEFAULT_MAX_ATTEMPTS,
+  FileChunkSink,
+  FileChunkSource,
+  FileDownloader,
+  FileTransferError,
+  FileTransport,
+  FileUploader,
+  TransferOptions,
+  TransferProgress,
+  UploadResult,
+  hashSource
+} from '../files/FileTransfer';
+
 export { LogLevel, LogSink, Logger } from '../log/Logger';

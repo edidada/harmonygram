@@ -11,9 +11,22 @@ export struct MessageComposer {
   @State draft: string = '';
   @Prop sending: boolean = false;
   onSend: (text: string) => void = () => {};
+  /** Opens the attachment sheet; the page owns the picker and validation. */
+  onAttachTap: () => void = () => {};
 
   build() {
     Row({ space: Theme.spaceSm }) {
+      Button('+')
+        .width(40)
+        .height(40)
+        .fontSize(20)
+        .backgroundColor(Theme.surface)
+        .fontColor(Theme.brand)
+        .enabled(!this.sending)
+        .onClick(() => {
+          this.onAttachTap();
+        })
+
       TextInput({ text: this.draft, placeholder: '输入消息' })
         .layoutWeight(1)
         .height(40)

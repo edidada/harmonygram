@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ChatMessage, MsgId, MsgIdGenerator } from '@harmonygram/core';
+import { ChatMessage, MediaKind, MessageMedia, MsgId, MsgIdGenerator, makeMedia } from '@harmonygram/core';
 import { ChatItem, ChatViewModel, SendChannel } from '../src/main/ets/ChatViewModel';
 
 const NOW: number = 1_797_323_520_000;
@@ -119,5 +119,46 @@ describe('ChatViewModel', () => {
     viewModel.receive(incoming(100, 'a'));
     await viewModel.send('b');
     expect(calls).toBeGreaterThanOrEqual(3);
+  });
+
+  it('sends an attachment with a media preview as its text', async () => {
+    const { viewModel, channel } = build();
+    const media: MessageMedia = makeMedia(MediaKind.Voice, 9, 16_384, 'audio/ogg', {
+      durationMs: 9_400
+    });
+    const item: ChatItem | null = await viewModel.sendMedia(media);
+    expect(item).not.toBeNull();
+    expect(item?.message.media).toEqual(media);
+    expect(item?.message.text).toBe('[语音]');
+    expect(item?.state).toBe('sent');
+    expect(channel.delivered).toEqual(['[语音]']);
+  });
+
+  it('rejects an invalid attachment before it reaches the channel', async () => {
+    const { viewModel, channel } = build();
+    const broken: MessageMedia = {
+      kind: MediaKind.Photo,
+      fileId: 0,
+      size: 10,
+      mime: 'image/jpeg'
+    };
+    await expect(viewModel.sendMedia(broken)).rejects.toThrow(/file id/);
+    expect(viewModel.messages.length).toBe(0);
+    expect(channel.delivered).toEqual([]);
+  });
+
+  it('keeps the attachment on a failed send so a retry resends it', async () => {
+    const { viewModel, channel } = build();
+    channel.failNext = true;
+    const item: ChatItem | null = await viewModel.sendMedia(
+      makeMedia(MediaKind.Document, 11, 2048, 'application/pdf')
+    );
+    expect(item?.state).toBe('failed');
+    expect(viewModel.failedCount).toBe(1);
+
+    const retried: boolean = await viewModel.retry(item?.message.msgId as MsgId);
+    expect(retried).toBe(true);
+    expect(viewModel.failedCount).toBe(0);
+    expect(channel.delivered).toEqual(['[文件] application/pdf']);
   });
 });

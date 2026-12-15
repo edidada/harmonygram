@@ -27,17 +27,31 @@ function baseParams(): huks.HuksParam[] {
 }
 
 function sessionOptions(nonce: Uint8Array, aad: Uint8Array, purpose: number): huks.HuksOptions {
-  const properties: huks.HuksParam[] = baseParams();
-  properties.push({ tag: huks.HuksTag.HUKS_TAG_KEY_PURPOSE, value: purpose });
-  properties.push({ tag: huks.HuksTag.HUKS_TAG_NONCE, value: nonce });
-  properties.push({ tag: huks.HuksTag.HUKS_TAG_ASSOCIATED_DATA, value: aad });
-  properties.push({ tag: huks.HuksTag.HUKS_TAG_AE_TAG_LEN, value: TAG_BYTES });
+  // Session options restate the algorithm because `initSession` reads them from
+  // the request, not from the key: exactly one purpose per session, and the
+  // nonce/AAD the AEAD needs.
+  const properties: huks.HuksParam[] = [
+    { tag: huks.HuksTag.HUKS_TAG_ALGORITHM, value: huks.HuksKeyAlg.HUKS_ALG_AES },
+    { tag: huks.HuksTag.HUKS_TAG_KEY_SIZE, value: huks.HuksKeySize.HUKS_AES_KEY_SIZE_256 },
+    { tag: huks.HuksTag.HUKS_TAG_PURPOSE, value: purpose },
+    { tag: huks.HuksTag.HUKS_TAG_PADDING, value: huks.HuksKeyPadding.HUKS_PADDING_NONE },
+    { tag: huks.HuksTag.HUKS_TAG_BLOCK_MODE, value: huks.HuksCipherMode.HUKS_MODE_GCM },
+    { tag: huks.HuksTag.HUKS_TAG_NONCE, value: nonce },
+    { tag: huks.HuksTag.HUKS_TAG_ASSOCIATED_DATA, value: aad },
+    { tag: huks.HuksTag.HUKS_TAG_AE_TAG_LEN, value: TAG_BYTES }
+  ];
   return { properties: properties };
 }
 
 function randomNonce(): Uint8Array {
   const generator: cryptoFramework.Random = cryptoFramework.createRandom();
   return generator.generateRandomSync(NONCE_BYTES).data;
+}
+
+/** `outData` is optional in the HUKS result type; an absent chunk means empty. */
+function outOf(result: huks.HuksReturnResult): Uint8Array {
+  const data: Uint8Array | undefined = result.outData;
+  return data === undefined ? new Uint8Array(0) : data;
 }
 
 /**
@@ -81,11 +95,11 @@ export class OhosCryptoProvider implements CryptoProvider {
       const updated: huks.HuksReturnResult = await huks.updateSession(
         handle.handle,
         { properties: [] },
-        plaintext.buffer as ArrayBuffer
+        plaintext
       );
       const finished: huks.HuksReturnResult = await huks.finishSession(handle.handle, { properties: [] });
-      const payload: Uint8Array = new Uint8Array(updated.outData);
-      const tagBytes: Uint8Array = new Uint8Array(finished.outData);
+      const payload: Uint8Array = outOf(updated);
+      const tagBytes: Uint8Array = outOf(finished);
       const out: Uint8Array = new Uint8Array(NONCE_BYTES + payload.length + tagBytes.length);
       out.set(nonce, IV_OFFSET);
       out.set(payload, CIPHER_OFFSET);
@@ -113,11 +127,11 @@ export class OhosCryptoProvider implements CryptoProvider {
       const updated: huks.HuksReturnResult = await huks.updateSession(
         handle.handle,
         { properties: [] },
-        cipher.buffer as ArrayBuffer
+        cipher
       );
       const finished: huks.HuksReturnResult = await huks.finishSession(handle.handle, { properties: [] });
-      const head: Uint8Array = new Uint8Array(updated.outData);
-      const tail: Uint8Array = new Uint8Array(finished.outData);
+      const head: Uint8Array = outOf(updated);
+      const tail: Uint8Array = outOf(finished);
       const out: Uint8Array = new Uint8Array(head.length + tail.length);
       out.set(head, 0);
       out.set(tail, head.length);

@@ -67,6 +67,10 @@
     {
       "name": "chat",
       "srcPath": "./features/chat"
+    },
+    {
+      "name": "contacts",
+      "srcPath": "./features/contacts"
     }
   ]
 }

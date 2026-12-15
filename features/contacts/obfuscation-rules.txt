@@ -1,0 +1,6 @@
+# HarmonyGram release obfuscation rules for @harmonygram/contacts
+# The directory model is handed to ArkUI list builders by property name, so
+# those names must survive obfuscation.
+-enable-property-obfuscation
+-keep-global-name
+-keep-property-name

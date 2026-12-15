@@ -1,0 +1,559 @@
+{
+  "version": 1,
+  "generatedBy": "scripts/gen-protocol-vectors.mts",
+  "encodeFrames": [
+    {
+      "name": "frame-empty-payload",
+      "msgIdHi": 1,
+      "msgIdLo": 4,
+      "method": "ping",
+      "payloadHex": "",
+      "expectedHex": "04000000010000000470696e6700"
+    },
+    {
+      "name": "frame-auth-send-code",
+      "msgIdHi": 16909060,
+      "msgIdLo": 84281096,
+      "method": "auth.sendCode",
+      "payloadHex": "0b3133383030313338303030",
+      "expectedHex": "08070605040302010d617574682e73656e64436f64650c0b3133383030313338303030"
+    },
+    {
+      "name": "frame-large-payload",
+      "msgIdHi": 1797323520,
+      "msgIdLo": 128,
+      "method": "messages.sendMessage.2",
+      "payloadHex": "00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff",
+      "expectedHex": "8000000000fb206b166d657373616765732e73656e644d6573736167652e324800ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff00ff10aabbccddeeff"
+    }
+  ],
+  "utf8": [
+    {
+      "name": "utf8-0",
+      "text": "",
+      "expectedHex": ""
+    },
+    {
+      "name": "utf8-1",
+      "text": "ascii",
+      "expectedHex": "6173636969"
+    },
+    {
+      "name": "utf8-2",
+      "text": "中文消息",
+      "expectedHex": "e4b8ade69687e6b688e681af"
+    },
+    {
+      "name": "utf8-3",
+      "text": "Grüße",
+      "expectedHex": "4772c3bcc39f65"
+    },
+    {
+      "name": "utf8-4",
+      "text": "emoji 🎉",
+      "expectedHex": "656d6f6a6920f09f8e89"
+    }
+  ],
+  "varUints": [
+    {
+      "name": "varuint-small",
+      "values": [
+        0,
+        1,
+        127
+      ],
+      "expectedHex": "00017f"
+    },
+    {
+      "name": "varuint-boundaries",
+      "values": [
+        128,
+        16383,
+        16384,
+        2097151,
+        2097152
+      ],
+      "expectedHex": "8001ff7f808001ffff7f80808001"
+    },
+    {
+      "name": "varuint-wide",
+      "values": [
+        2147483648,
+        1099511627776,
+        9007199254740991
+      ],
+      "expectedHex": "8080808008808080808020ffffffffffffff0f"
+    }
+  ],
+  "msgIds": [
+    {
+      "name": "msgid-same-second",
+      "nowMs": [
+        1797323520000,
+        1797323520000,
+        1797323520999
+      ],
+      "expected": [
+        {
+          "hi": 1797323520,
+          "lo": 0
+        },
+        {
+          "hi": 1797323520,
+          "lo": 4
+        },
+        {
+          "hi": 1797323520,
+          "lo": 8
+        }
+      ]
+    },
+    {
+      "name": "msgid-second-rollover",
+      "nowMs": [
+        1797323520000,
+        1797323521000,
+        1797323521000
+      ],
+      "expected": [
+        {
+          "hi": 1797323520,
+          "lo": 0
+        },
+        {
+          "hi": 1797323521,
+          "lo": 0
+        },
+        {
+          "hi": 1797323521,
+          "lo": 4
+        }
+      ]
+    },
+    {
+      "name": "msgid-distinct-devices",
+      "nowMs": [
+        1797323600000,
+        1797323600000,
+        1797323600000,
+        1797323600000
+      ],
+      "expected": [
+        {
+          "hi": 1797323600,
+          "lo": 0
+        },
+        {
+          "hi": 1797323600,
+          "lo": 4
+        },
+        {
+          "hi": 1797323600,
+          "lo": 8
+        },
+        {
+          "hi": 1797323600,
+          "lo": 12
+        }
+      ]
+    }
+  ],
+  "pts": [
+    {
+      "name": "pts-in-order",
+      "initial": {
+        "pts": 100,
+        "qts": 0,
+        "seq": 5,
+        "date": 0
+      },
+      "envelopes": [
+        {
+          "seq": 6,
+          "pts": 103,
+          "ptsCount": 3,
+          "qts": 0,
+          "date": 10
+        }
+      ],
+      "outcomes": [
+        "applied"
+      ]
+    },
+    {
+      "name": "pts-gap",
+      "initial": {
+        "pts": 100,
+        "qts": 0,
+        "seq": 5,
+        "date": 0
+      },
+      "envelopes": [
+        {
+          "seq": 6,
+          "pts": 110,
+          "ptsCount": 3,
+          "qts": 0,
+          "date": 10
+        }
+      ],
+      "outcomes": [
+        "pts-gap"
+      ]
+    },
+    {
+      "name": "pts-duplicate-and-seq-gap",
+      "initial": {
+        "pts": 100,
+        "qts": 0,
+        "seq": 5,
+        "date": 0
+      },
+      "envelopes": [
+        {
+          "seq": 6,
+          "pts": 101,
+          "ptsCount": 1,
+          "qts": 0,
+          "date": 10
+        },
+        {
+          "seq": 6,
+          "pts": 101,
+          "ptsCount": 1,
+          "qts": 0,
+          "date": 11
+        },
+        {
+          "seq": 9,
+          "pts": 102,
+          "ptsCount": 1,
+          "qts": 0,
+          "date": 12
+        }
+      ],
+      "outcomes": [
+        "applied",
+        "duplicate",
+        "seq-gap"
+      ]
+    }
+  ],
+  "media": [
+    {
+      "name": "media-photo-with-thumb",
+      "kind": 1,
+      "fileId": 42,
+      "size": 1048576,
+      "mime": "image/jpeg",
+      "width": 1080,
+      "height": 1920,
+      "durationMs": null,
+      "thumbFileId": 43,
+      "expectedHex": "01052a000000000010000a696d6167652f6a70656738040000800700002b000000"
+    },
+    {
+      "name": "media-document-plain",
+      "kind": 2,
+      "fileId": 7,
+      "size": 4096,
+      "mime": "application/pdf",
+      "width": null,
+      "height": null,
+      "durationMs": null,
+      "thumbFileId": null,
+      "expectedHex": "020007000000001000000f6170706c69636174696f6e2f706466"
+    },
+    {
+      "name": "media-voice-duration",
+      "kind": 3,
+      "fileId": 11,
+      "size": 65536,
+      "mime": "audio/ogg",
+      "width": null,
+      "height": null,
+      "durationMs": 12500,
+      "thumbFileId": null,
+      "expectedHex": "03020b0000000000010009617564696f2f6f6767d4300000"
+    },
+    {
+      "name": "media-video-full",
+      "kind": 4,
+      "fileId": 12,
+      "size": 52428800,
+      "mime": "video/mp4",
+      "width": 1920,
+      "height": 1080,
+      "durationMs": 61000,
+      "thumbFileId": 13,
+      "expectedHex": "04070c0000000000200309766964656f2f6d7034800700003804000048ee00000d000000"
+    }
+  ],
+  "contacts": {
+    "directory": [
+      {
+        "userId": 1,
+        "displayName": "Alice Wang",
+        "username": "alice"
+      },
+      {
+        "userId": 2,
+        "displayName": "Bob",
+        "username": "bobby",
+        "phone": "+86 138 0013 8000"
+      },
+      {
+        "userId": 3,
+        "displayName": "张伟",
+        "username": "zhangwei"
+      },
+      {
+        "userId": 4,
+        "displayName": "Émilie Durand",
+        "username": "emilie"
+      },
+      {
+        "userId": 5,
+        "displayName": "Alice Zhang",
+        "username": "azhang"
+      },
+      {
+        "userId": 6,
+        "displayName": "Carol",
+        "username": "carol_w"
+      }
+    ],
+    "queries": [
+      {
+        "query": "",
+        "expectedUserIds": [
+          1,
+          5,
+          2,
+          6,
+          4,
+          3
+        ]
+      },
+      {
+        "query": "ali",
+        "expectedUserIds": [
+          1,
+          5
+        ]
+      },
+      {
+        "query": "alice",
+        "expectedUserIds": [
+          1,
+          5
+        ]
+      },
+      {
+        "query": "bob",
+        "expectedUserIds": [
+          2
+        ]
+      },
+      {
+        "query": "wang",
+        "expectedUserIds": [
+          1
+        ]
+      },
+      {
+        "query": "aw",
+        "expectedUserIds": [
+          1
+        ]
+      },
+      {
+        "query": "emilie",
+        "expectedUserIds": [
+          4
+        ]
+      },
+      {
+        "query": "Émilie",
+        "expectedUserIds": [
+          4
+        ]
+      },
+      {
+        "query": "138 0013",
+        "expectedUserIds": [
+          2
+        ]
+      },
+      {
+        "query": "carol_w",
+        "expectedUserIds": [
+          6
+        ]
+      },
+      {
+        "query": "alwg",
+        "expectedUserIds": [
+          1
+        ]
+      },
+      {
+        "query": "zzzzz",
+        "expectedUserIds": []
+      }
+    ]
+  },
+  "secret": {
+    "sessionId": 9,
+    "sharedSecretHex": "0708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526",
+    "saltHex": "030405060708090a0b0c0d0e0f101112",
+    "initiatorChainHex": "b3ac88e85bd2b2b7cefd8c2d1cc26977e7fd1a29198b30fd281ada98bd37f8a0",
+    "responderChainHex": "2f268dac0248dd1d49447583df7f9cf0e4dee251b0134e064f8a3a0d7600bebf",
+    "steps": [
+      {
+        "counter": 0,
+        "messageKeyHex": "9962057f33f50d1da38f19e52a512018fb3b83f03866521645d2750e4b1fa0d6",
+        "nextChainHex": "b6b1f16a5b98e89e06efb1baa5d97a523b84434c5103066be01159d6d29c7e70",
+        "nonceHex": "090000000000000000000000",
+        "aadHex": "010900000000000000",
+        "plaintextHex": "68677470312073656372657420766563746f722030",
+        "ciphertextHex": "b02ffea194348ab309aff41dc2733e35ee2777c7b588269112b056a73b9b52824263b0e0e7"
+      },
+      {
+        "counter": 1,
+        "messageKeyHex": "acfb4e99d99d283013e077818d12102f4a743c622e0f22350a4572def425bba9",
+        "nextChainHex": "093e5ce68f0a6c44aa3ba60768858966670453264d933d5be6606c889969674e",
+        "nonceHex": "090000000100000000000000",
+        "aadHex": "010900000001000000",
+        "plaintextHex": "68677470312073656372657420766563746f722031",
+        "ciphertextHex": "08d6f6627f0cc63717cd90adb50fb6870331220cf46ad48e6427768731821fcf00ef294353"
+      },
+      {
+        "counter": 2,
+        "messageKeyHex": "326e7186a4f34768d21362cafd4ee5b308c7055b1e422ee118662bfefefd3f6a",
+        "nextChainHex": "df4cd4e85c12f98c13d087f28b200f3a41269f9ed72562fff89689fe190f4aec",
+        "nonceHex": "090000000200000000000000",
+        "aadHex": "010900000002000000",
+        "plaintextHex": "e4b8ade69687e5af86e8818ae6b58be8af95",
+        "ciphertextHex": "b446534d91c38fdf6120c0c49f054f7697e56f826778d5e7f54d295cdbe081359e9b"
+      }
+    ],
+    "x25519": {
+      "aliceSecretHex": "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+      "alicePublicHex": "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+      "bobSecretHex": "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+      "bobPublicHex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+      "sharedHex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
+    }
+  },
+  "sha256": [
+    {
+      "name": "empty",
+      "inputHex": "",
+      "digestHex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "abc",
+      "inputHex": "616263",
+      "digestHex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "name": "nist-448-bit",
+      "inputHex": "6162636462636465636465666465666765666768666768696768696a68696a6b696a6b6c6a6b6c6d6b6c6d6e6c6d6e6f6d6e6f706e6f7071",
+      "digestHex": "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    },
+    {
+      "name": "55-bytes",
+      "inputHex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "digestHex": "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"
+    },
+    {
+      "name": "56-bytes",
+      "inputHex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "digestHex": "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"
+    },
+    {
+      "name": "64-bytes",
+      "inputHex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "digestHex": "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
+    },
+    {
+      "name": "200-bytes",
+      "inputHex": "05121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf9061320",
+      "digestHex": "5662cd43a9a08890f6eea10b9cb37854163d54629a5ca604a03e88c3ce47419f"
+    }
+  ],
+  "ratchet": {
+    "sessionId": 270544960,
+    "sharedSecretHex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "alicePrivateKeysHex": [
+      "1f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8",
+      "3e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb02091017",
+      "5d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f36",
+      "7c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e55"
+    ],
+    "bobPrivateKeysHex": [
+      "747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d",
+      "939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c"
+    ],
+    "responderInitialKeyHex": "555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e",
+    "steps": [
+      {
+        "op": "encrypt",
+        "party": "alice",
+        "plaintext": "a1",
+        "headerHex": "0240302010000000000000000020e57c695eb2c613c1be54eb615343e82b6a954f88409aa3ad1fa739d0041f1a26",
+        "ciphertextHex": "070f7910740aa00b8f63039c6fdc370eea2c"
+      },
+      {
+        "op": "decrypt",
+        "party": "bob",
+        "plaintext": "a1",
+        "headerHex": "0240302010000000000000000020e57c695eb2c613c1be54eb615343e82b6a954f88409aa3ad1fa739d0041f1a26",
+        "ciphertextHex": "070f7910740aa00b8f63039c6fdc370eea2c"
+      },
+      {
+        "op": "encrypt",
+        "party": "bob",
+        "plaintext": "b1",
+        "headerHex": "0240302010000000000000000020080eb4fb14e43a2da458c52d26662c7b0ee3c6238c62860a3386721be0baa200",
+        "ciphertextHex": "41612057f969a78683fe44bebbcb8e3f1a27"
+      },
+      {
+        "op": "decrypt",
+        "party": "alice",
+        "plaintext": "b1",
+        "headerHex": "0240302010000000000000000020080eb4fb14e43a2da458c52d26662c7b0ee3c6238c62860a3386721be0baa200",
+        "ciphertextHex": "41612057f969a78683fe44bebbcb8e3f1a27"
+      },
+      {
+        "op": "encrypt",
+        "party": "alice",
+        "plaintext": "a2",
+        "headerHex": "0240302010010000000000000020b99fe0f4c73a06edee98321e8753ab3e17d483a84b47b426f3d246fd0212920e",
+        "ciphertextHex": "989a5df6d4e68877de734776ad1c557192ba"
+      },
+      {
+        "op": "decrypt",
+        "party": "bob",
+        "plaintext": "a2",
+        "headerHex": "0240302010010000000000000020b99fe0f4c73a06edee98321e8753ab3e17d483a84b47b426f3d246fd0212920e",
+        "ciphertextHex": "989a5df6d4e68877de734776ad1c557192ba"
+      },
+      {
+        "op": "encrypt",
+        "party": "bob",
+        "plaintext": "after",
+        "headerHex": "0240302010010000000000000020b581212de1db954ddb11ad97d2f3f7255644971db23e091494f140bced3c5f1c",
+        "ciphertextHex": "b3e3933ad81306b23d57d98e05e43a8f5bec2e2a6e"
+      },
+      {
+        "op": "decrypt",
+        "party": "alice",
+        "plaintext": "after",
+        "headerHex": "0240302010010000000000000020b581212de1db954ddb11ad97d2f3f7255644971db23e091494f140bced3c5f1c",
+        "ciphertextHex": "b3e3933ad81306b23d57d98e05e43a8f5bec2e2a6e"
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@
  */
 
 import { relationalStore } from '@kit.ArkData';
-import { ChatMessage, MsgId, Logger } from '@harmonygram/core';
+import { ChatMessage, MediaKind, MessageMedia, MsgId, Logger, makeMedia } from '@harmonygram/core';
 import { TABLE_MESSAGES } from './Schema';
 
 const TAG: string = 'MessageDao';
@@ -14,6 +14,42 @@ const PAGE_SIZE: number = 50;
 export const SEND_STATE_PENDING: number = 0;
 export const SEND_STATE_SENT: number = 1;
 export const SEND_STATE_INCOMING: number = 2;
+
+/**
+ * Rebuilds the attachment descriptor from its columns.
+ *
+ * A row written by a newer client, or corrupted in place, must not take the
+ * whole page down: an unreadable descriptor is dropped and the message still
+ * renders as text.
+ */
+function mediaOf(row: relationalStore.ValuesBucket): MessageMedia | undefined {
+  const kind: number = row['media_kind'] as number;
+  if (kind === 0) {
+    return undefined;
+  }
+  const width: number = row['media_width'] as number;
+  const height: number = row['media_height'] as number;
+  const durationMs: number = row['media_duration'] as number;
+  const thumbFileId: number = row['media_thumb_id'] as number;
+  try {
+    return makeMedia(
+      kind as MediaKind,
+      row['media_file_id'] as number,
+      row['media_size'] as number,
+      row['media_mime'] as string,
+      {
+        width: width === 0 ? undefined : width,
+        height: height === 0 ? undefined : height,
+        durationMs: durationMs === 0 ? undefined : durationMs,
+        thumbFileId: thumbFileId === 0 ? undefined : thumbFileId
+      }
+    );
+  } catch (error) {
+    const failure: Error = error as Error;
+    Logger.warn(TAG, `dropping unreadable media descriptor: ${failure.message}`);
+    return undefined;
+  }
+}
 
 function toMessage(row: relationalStore.ValuesBucket): ChatMessage {
   const msgId: MsgId = {
@@ -29,7 +65,8 @@ function toMessage(row: relationalStore.ValuesBucket): ChatMessage {
     text: row['body'] as string,
     outgoing: (row['outgoing'] as number) === 1,
     editedAt: editedAt === 0 ? undefined : editedAt,
-    deleted: (row['deleted'] as number) === 1
+    deleted: (row['deleted'] as number) === 1,
+    media: mediaOf(row)
   };
 }
 
@@ -47,6 +84,7 @@ export class MessageDao {
   }
 
   async upsert(message: ChatMessage, sendState: number): Promise<void> {
+    const media: MessageMedia | undefined = message.media;
     const values: relationalStore.ValuesBucket = {
       chat_id: message.chatId,
       msg_id_hi: message.msgId.hi,
@@ -57,7 +95,15 @@ export class MessageDao {
       outgoing: message.outgoing ? 1 : 0,
       edited_at: message.editedAt === undefined ? 0 : message.editedAt,
       deleted: message.deleted ? 1 : 0,
-      send_state: sendState
+      send_state: sendState,
+      media_kind: media === undefined ? 0 : media.kind,
+      media_file_id: media === undefined ? 0 : media.fileId,
+      media_size: media === undefined ? 0 : media.size,
+      media_mime: media === undefined ? '' : media.mime,
+      media_width: media === undefined || media.width === undefined ? 0 : media.width,
+      media_height: media === undefined || media.height === undefined ? 0 : media.height,
+      media_duration: media === undefined || media.durationMs === undefined ? 0 : media.durationMs,
+      media_thumb_id: media === undefined || media.thumbFileId === undefined ? 0 : media.thumbFileId
     };
     await this.store.insert(TABLE_MESSAGES, values, relationalStore.ConflictResolution.ON_CONFLICT_REPLACE);
   }

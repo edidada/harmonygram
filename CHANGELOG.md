@@ -4,9 +4,38 @@
 
 ## [Unreleased]
 
+### Added
+
+- 文件服务（两岸同时实现）：以**偏移量**为契约的分片断点续传。
+  - `commons/core/files/FileTransfer.ts` 与 `FileTransfer.swift`：`FileUploader`（allocate → 循环分片 → 以服务端 `committed` 为进度，无进展按 250ms 起步、上限 8s 退避重试，超 `maxAttempts` 抛错而不是假装成功）、`FileDownloader`（窗口下载 + SHA-256 校验）、`hashSource` 流式摘要；
+  - `Sha256.ts` / `Checksum.swift`：增量 SHA-256（FIPS 180-4），2 GB 视频不入内存；
+  - HTTP 绑定：`FileRpcTransport.ets`（`@kit.NetworkKit`）与 `FileServiceClient.swift`（URLSession），5xx/408/429 可重试、4xx 不可重试；
+  - 默认分片 256 KiB，`TransferOptions` 的 `sleep` 可注入，测试不真睡。
+- Double Ratchet（两岸同时实现）：`DoubleRatchet.ts` / `DoubleRatchet.swift` 完整 DH 棘轮——root KDF、头字段全部绑进 AAD、`RATCHET_MAX_SKIP=2000` 乱序窗口、`RATCHET_MAX_STORED_KEYS=1000` 存储上限、`exportState()/fromState()` 快照。
+  - **post-compromise security**：攻击者拿到完整状态后能读窃取前后的在途消息，但读不了受害方棘轮之后发出的消息；这条写成了可执行断言（两岸各一份）。
+- `spec/hgtp1-vectors.json` 增加 `sha256`（含 55/56/64 字节填充边界）与 `ratchet`（4 次发送共 8 步，逐字节头与密文）两段，Swift 侧 `FeatureVectorTests` 复现。
+- 媒体消息（两岸同时实现）：
+  - `MessageMedia` 描述符编解码（`kind/flags/fileId/size/mime` + 可选尺寸、时长、缩略图），非法 kind、非法 flag 位、半对尺寸一律抛 `ProtocolError`；
+  - ArkTS：`ChatViewModel.sendMedia`、`MessageBubble` 媒体块（宽图 168×126 占位 + `1280×720 · 210 KB` 式副标题）、`MessageComposer` 附件入口、`MediaPicker`（photoAccessHelper / DocumentPicker）、`AttachmentController`（mime 推断、kind 分类、2 GB 上限，纯 TS 可单测）；
+  - 数据库 schema v2：`media_*` 八列 + 迁移，行里读不出描述符时降级成纯文本而不是让整页崩掉；
+  - Swift：`Media.swift`、气泡媒体块、`PhotosPicker` / `fileImporter` 入口。
+- 联系人搜索：`normalizeSearchText` 五步归一化 + 十级评分（120/115/110/100/95/80/75/70/60/50）+ 分数→姓名→userId 三级排序；新增 `features/contacts` HAR（`ContactsViewModel` 搜索/分节/多选、`ContactsPage` ArkUI 页），Swift 侧 `ContactsView` 与同一套规则。
+- E2E secret chat：`ChainRatchet.ts` / `SecretChat.swift` 对称链棘轮（HKDF 派生 root 与双向链、`MK=HMAC(CK,0x01)`、`CK'=HMAC(CK,0x02)`、AAD 绑定 version/session/counter、`MAX_SKIP=2000` 乱序窗口、重放与跨会话拒绝）；`SecretChatViewModel` + `SecretBanner` 锁条与指纹；`commons/crypto` 增加 cryptoFramework 同步原语与 X25519 助手。文档明确写了"无 DH ratchet、无 post-compromise security、未审计"，App 内会话标注为本地演示。
+- `spec/hgtp1-vectors.json` 增加 `media` / `contacts` / `secret` 三段（含 RFC 7748 §6.1 的 X25519 KAT），node 侧用 `node:crypto`、Swift 侧用 swift-crypto 逐字节对拍。
+- `.github/workflows/ci.yml` 的 push 触发加上 `feat/**`：ArkTS 侧必须在引入它的分支上被验证，而不是等合并。
+
+### Changed
+
+- `ios/Package/Package.swift` 引入 `swift-crypto`（3.x），`swift:5.9-jammy` 容器内可解析；不引入就只能自己写 AES-GCM。
+- `MessageBubble` / `MessageBubbleView` 在没有媒体时不渲染媒体块，媒体消息不再把 `[照片]` 预览重复打印一遍。
+- `commons/core/index.ets` 补齐导出：媒体、联系人、棘轮、SHA-256、文件传输。此前该 barrel 只导出了协议核心，App 侧拿不到这些类型，而 Node 侧走 `index.ts`（`export *`）所以测试一直是绿的——这种"只有 HAP 构建会炸"的漂移不再留着。
+- AEAD 解密失败在棘轮里统一转成 `ProtocolError`：平台原生错误（Node 的 `Unsupported state...`、CryptoKit 的 `authenticationFailure`）不该泄漏到调用方，否则两个客户端对同一段坏数据报出不同异常。
+
 ### Planned
 
+- 真正的 secret chat 握手（X25519 交换 + 指纹核对）与 skipped key 持久化（见 docs/ROADMAP.md 0.5）
 - `SyncWorker`：WebSocket 长连接、心跳与空洞自愈（见 docs/ROADMAP.md 0.2）
+- 文件服务的 UI 接线：上传进度回显、下载落盘与本地缓存（协议与服务层已就位，见 ROADMAP 0.3）
 
 ## [0.1.0] - 2026-12-15
 

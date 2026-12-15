@@ -3,10 +3,19 @@
  * Licensed under the Apache License, Version 2.0.
  */
 
-import { MsgId } from '@harmonygram/core';
+import {
+  ChatMessage,
+  MediaKind,
+  MessageMedia,
+  MsgId,
+  describeMedia,
+  formatBytes,
+  formatDuration
+} from '@harmonygram/core';
 import { MessageBubble, Theme, formatBubbleTime } from '@harmonygram/ui';
 import { ChatItem } from './ChatViewModel';
 import { MessageComposer } from './MessageComposer';
+import { SecretBanner } from './SecretBanner';
 
 /**
  * Conversation screen.
@@ -20,10 +29,47 @@ export struct ChatPage {
   @Prop items: ChatItem[] = [];
   @Prop failedCount: number = 0;
   @Prop sending: boolean = false;
+  @Prop secretActive: boolean = false;
+  @Prop secretClosed: boolean = false;
+  @Prop secretFingerprint: string = '';
 
   onBack: () => void = () => {};
   onSend: (text: string) => void = () => {};
   onRetry: (msgId: MsgId) => void = () => {};
+  onAttachTap: () => void = () => {};
+  onToggleSecret: () => void = () => {};
+
+  /** Subtitle under a media placeholder; never invents a value it does not have. */
+  private mediaLineOf(message: ChatMessage): string {
+    const media: MessageMedia | undefined = message.media;
+    if (media === undefined) {
+      return '';
+    }
+    const parts: string[] = [];
+    if (media.width !== undefined && media.height !== undefined) {
+      parts.push(`${media.width}×${media.height}`);
+    }
+    if (media.durationMs !== undefined) {
+      parts.push(formatDuration(media.durationMs));
+    }
+    parts.push(formatBytes(media.size));
+    if (media.kind === MediaKind.Document) {
+      parts.push(media.mime);
+    }
+    if (media.thumbFileId !== undefined) {
+      parts.push('含缩略图');
+    }
+    return parts.join(' · ');
+  }
+
+  /** Caption under the media box; the auto-generated preview is not repeated. */
+  private captionOf(message: ChatMessage): string {
+    const media: MessageMedia | undefined = message.media;
+    if (media === undefined) {
+      return message.text;
+    }
+    return message.text === describeMedia(media) ? '' : message.text;
+  }
 
   build() {
     Column() {
@@ -54,19 +100,30 @@ export struct ChatPage {
       .backgroundColor(Theme.background)
       .border({ width: { bottom: 1 }, color: Theme.divider })
 
+      SecretBanner({
+        active: this.secretActive,
+        closed: this.secretClosed,
+        fingerprint: this.secretFingerprint,
+        onToggle: () => {
+          this.onToggleSecret();
+        }
+      })
+
       List({ space: 2 }) {
         ForEach(
           this.items,
           (item: ChatItem) => {
             ListItem() {
               MessageBubble({
-                text: item.message.text,
+                text: this.captionOf(item.message),
                 time: formatBubbleTime(item.message.date),
                 outgoing: item.message.outgoing,
                 edited: item.message.editedAt !== undefined,
                 deleted: item.message.deleted,
                 pending: item.state === 'pending',
-                failed: item.state === 'failed'
+                failed: item.state === 'failed',
+                mediaKind: item.message.media === undefined ? 0 : item.message.media.kind,
+                mediaLine: this.mediaLineOf(item.message)
               })
             }
             .onClick(() => {
@@ -86,6 +143,9 @@ export struct ChatPage {
         sending: this.sending,
         onSend: (text: string) => {
           this.onSend(text);
+        },
+        onAttachTap: () => {
+          this.onAttachTap();
         }
       })
     }

@@ -13,4 +13,20 @@ export {
   SendState
 } from './src/main/ets/ChatViewModel';
 export { MessageComposer } from './src/main/ets/MessageComposer';
+export {
+  MAX_ATTACHMENT_BYTES,
+  PickedFile,
+  describeProblem,
+  inferKind,
+  inferMime,
+  toMedia
+} from './src/main/ets/AttachmentController';
+export { MediaPicker } from './src/main/ets/MediaPicker';
+export {
+  SealedMessage,
+  SecretChatViewModel,
+  SecretListener,
+  SecretState
+} from './src/main/ets/SecretChatViewModel';
+export { SecretBanner } from './src/main/ets/SecretBanner';
 export { ChatPage } from './src/main/ets/ChatPage';
