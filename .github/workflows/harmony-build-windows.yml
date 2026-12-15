@@ -1,0 +1,161 @@
+name: harmony-build-windows
+
+# 在 GitHub 托管的 windows-latest 上编译 HAP。
+#
+# 为什么不走 Linux：harmony-build.yml 用的 Command Line Tools 里，SDK 的
+# 编译器是分平台的原生二进制（es2abc / restool / ark_disasm），Linux 包在
+# Windows 上跑不起来；实测 windows-latest（Windows Server 2025）的 WSL 也没
+# 装任何发行版（"has no installed distributions"），WSL 路线同样不通。
+# 因此这里必须用「Windows 那一半 SDK」。
+#
+# 华为云公开镜像只发布 Linux 包，官方下载页又是登录态签名链接，所以工具链
+# 需要自己托管一次：scripts/pack-win-toolchain.ps1 从本机 DevEco 裁出约 1.2 GB
+# 的包，传私有 release，再把资产地址填进 HARMONY_WIN_TOOLCHAIN_URL。
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: Build mode
+        required: true
+        default: debug
+        type: choice
+        options:
+          - debug
+          - release
+  workflow_call:
+    inputs:
+      build_mode:
+        description: Build mode
+        required: false
+        default: debug
+        type: string
+  pull_request:
+    paths: &paths
+      - 'app/**'
+      - 'commons/**'
+      - 'features/**'
+      - 'build-profile.json5'
+      - 'oh-package.json5'
+      - 'hvigor/**'
+      - 'hvigorfile.ts'
+      - '.github/workflows/harmony-build-windows.yml'
+  push:
+    branches:
+      - main
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harmony-build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOOLCHAIN_ROOT: ${{ github.workspace }}\.harmony-toolchain-win
+
+jobs:
+  hap:
+    name: assembleHap (windows-latest + native SDK)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    # 没有工具链就不跑：托管镜像里没有 Windows 那一半 SDK，硬跑只会失败。
+    if: vars.HARMONY_WIN_TOOLCHAIN_URL != ''
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore toolchain cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.TOOLCHAIN_ROOT }}
+          key: harmony-win-toolchain-${{ vars.HARMONY_WIN_TOOLCHAIN_KEY }}
+
+      - name: Download and verify toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          URL: ${{ vars.HARMONY_WIN_TOOLCHAIN_URL }}
+          SHA256: ${{ vars.HARMONY_WIN_TOOLCHAIN_SHA256 }}
+          TOKEN: ${{ secrets.HARMONY_WIN_TOOLCHAIN_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path $env:TOOLCHAIN_ROOT | Out-Null
+          $zip = Join-Path $env:TOOLCHAIN_ROOT 'toolchain.zip'
+          $headers = @{}
+          if ($env:TOKEN) {
+            $headers['Authorization'] = "Bearer $env:TOKEN"
+            $headers['Accept'] = 'application/octet-stream'
+          }
+          Write-Host "downloading $env:URL"
+          Invoke-WebRequest -Uri $env:URL -Headers $headers -OutFile $zip -MaximumRedirection 5
+          $size = (Get-Item $zip).Length
+          Write-Host "downloaded $([math]::Round($size/1MB,1)) MB"
+          if ($env:SHA256) {
+            $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $env:SHA256.ToLower()) {
+              throw "sha256 mismatch: expected $env:SHA256, got $actual"
+            }
+            Write-Host 'checksum ok'
+          } else {
+            Write-Host '::warning::HARMONY_WIN_TOOLCHAIN_SHA256 not set, skipping checksum'
+          }
+          Write-Host 'extracting'
+          & tar.exe -xf $zip -C $env:TOOLCHAIN_ROOT
+          if ($LASTEXITCODE -ne 0) { throw "tar failed with $LASTEXITCODE" }
+          Remove-Item -LiteralPath $zip -Force
+
+      - name: Locate toolchain
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = $env:TOOLCHAIN_ROOT
+          $sdkPkg = Get-ChildItem -LiteralPath $root -Recurse -Filter 'sdk-pkg.json' |
+            Sort-Object { $_.FullName.Length } | Select-Object -First 1
+          if (-not $sdkPkg) { throw 'no sdk-pkg.json in the bundle: it does not contain an SDK' }
+          $sdkHome = Split-Path (Split-Path $sdkPkg.FullName -Parent) -Parent
+
+          $hvigorw = Get-ChildItem -LiteralPath $root -Recurse -Filter 'hvigorw.bat' | Select-Object -First 1
+          $ohpm = Get-ChildItem -LiteralPath $root -Recurse -Filter 'ohpm.bat' | Select-Object -First 1
+          $node = Get-ChildItem -LiteralPath $root -Recurse -Filter 'node.exe' | Select-Object -First 1
+          if (-not $hvigorw) { throw 'hvigorw.bat not found in the bundle' }
+
+          "DEVECO_SDK_HOME=$sdkHome" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $paths = @((Split-Path $hvigorw.FullName -Parent))
+          if ($ohpm) { $paths += (Split-Path $ohpm.FullName -Parent) }
+          if ($node) { $paths += (Split-Path $node.FullName -Parent) }
+          $paths | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+          Write-Host "sdk:     $sdkHome"
+          Write-Host "hvigorw: $($hvigorw.FullName)"
+          Write-Host "ohpm:    $($ohpm.FullName)"
+          Write-Host "node:    $($node.FullName)"
+          Get-Content -LiteralPath $sdkPkg.FullName
+
+      - name: Toolchain report
+        shell: pwsh
+        run: |
+          node --version
+          hvigorw --version
+          ohpm --version
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          ohpm config set registry https://ohpm.openharmony.cn/ohpm/
+          ohpm install --all
+
+      - name: Build HAP
+        shell: pwsh
+        run: |
+          hvigorw assembleHap --mode module -p product=default `
+            -p buildMode=${{ inputs.build_mode || 'debug' }} --no-daemon
+
+      - name: Upload HAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmonygram-hap-windows
+          path: app/build/default/outputs/**/*.hap
+          if-no-files-found: error
+          retention-days: 14

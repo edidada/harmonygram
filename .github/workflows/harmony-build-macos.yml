@@ -1,0 +1,148 @@
+name: harmony-build-macos
+
+# 在 GitHub 托管的 macos-latest（arm64）上编译 HAP。
+#
+# 与 Windows 那条同构：SDK 里 es2abc / restool 这类是分平台的原生二进制，
+# Linux 包在 macOS 上跑不起来，macOS 也没有 WSL 可用，所以只能用「macOS 那一半
+# SDK」。华为云公开镜像不发布 macOS 包，官方页是登录态签名链接，因此同样需要
+# 自己托管一次：scripts/pack-mac-toolchain.sh 从 Mac 上的 DevEco 裁包（约 1.2 GB），
+# 传私有 release，再把地址填进 HARMONY_MAC_TOOLCHAIN_URL。
+#
+# 注意 macos-latest 是 arm64，包里必须是 Mac ARM 版 SDK，x86 包里的二进制跑不了。
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_mode:
+        description: Build mode
+        required: true
+        default: debug
+        type: choice
+        options:
+          - debug
+          - release
+  workflow_call:
+    inputs:
+      build_mode:
+        description: Build mode
+        required: false
+        default: debug
+        type: string
+  pull_request:
+    paths: &paths
+      - 'app/**'
+      - 'commons/**'
+      - 'features/**'
+      - 'build-profile.json5'
+      - 'oh-package.json5'
+      - 'hvigor/**'
+      - 'hvigorfile.ts'
+      - '.github/workflows/harmony-build-macos.yml'
+  push:
+    branches:
+      - main
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harmony-build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOOLCHAIN_ROOT: ${{ github.workspace }}/.harmony-toolchain-mac
+
+jobs:
+  hap:
+    name: assembleHap (macos-latest + native SDK)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    if: vars.HARMONY_MAC_TOOLCHAIN_URL != ''
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore toolchain cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.TOOLCHAIN_ROOT }}
+          key: harmony-mac-toolchain-${{ vars.HARMONY_MAC_TOOLCHAIN_KEY }}
+
+      - name: Download and verify toolchain
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          URL: ${{ vars.HARMONY_MAC_TOOLCHAIN_URL }}
+          SHA256: ${{ vars.HARMONY_MAC_TOOLCHAIN_SHA256 }}
+          TOKEN: ${{ secrets.HARMONY_MAC_TOOLCHAIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$TOOLCHAIN_ROOT"
+          cd "$TOOLCHAIN_ROOT"
+          args=(--fail --location --retry 3 --retry-delay 5 --output toolchain.zip)
+          if [ -n "${TOKEN:-}" ]; then
+            args+=(-H "Authorization: Bearer $TOKEN" -H "Accept: application/octet-stream")
+          fi
+          echo "downloading $URL"
+          curl "${args[@]}" "$URL"
+          ls -lh toolchain.zip
+          if [ -n "${SHA256:-}" ]; then
+            echo "$SHA256  toolchain.zip" | shasum -a 256 -c --status \
+              || { echo "::error::checksum mismatch for $URL"; exit 1; }
+            echo 'checksum ok'
+          else
+            echo '::warning::HARMONY_MAC_TOOLCHAIN_SHA256 not set, skipping checksum'
+          fi
+          unzip -q toolchain.zip
+          rm -f toolchain.zip
+
+      - name: Locate toolchain
+        run: |
+          set -euo pipefail
+          SDK_PKG=$(find "$TOOLCHAIN_ROOT" -maxdepth 5 -type f -name sdk-pkg.json | head -n1)
+          HVIGORW=$(find "$TOOLCHAIN_ROOT" -maxdepth 6 -type f -name hvigorw | head -n1)
+          OHPM=$(find "$TOOLCHAIN_ROOT" -maxdepth 7 -type f -name ohpm | head -n1)
+          NODE=$(find "$TOOLCHAIN_ROOT" -maxdepth 7 -type f -name node -perm -u+x | head -n1)
+
+          test -n "$SDK_PKG" || { echo '::error::no sdk-pkg.json: the bundle has no SDK'; exit 1; }
+          test -n "$HVIGORW" || { echo '::error::hvigorw not found in the bundle'; exit 1; }
+          SDK_HOME=$(dirname "$(dirname "$SDK_PKG")")
+
+          {
+            echo "DEVECO_SDK_HOME=$SDK_HOME"
+            echo "PATH=$(dirname "$HVIGORW"):$PATH"
+          } >> "$GITHUB_ENV"
+          [ -n "$OHPM" ] && echo "PATH=$(dirname "$OHPM"):$PATH" >> "$GITHUB_ENV"
+          [ -n "$NODE" ] && echo "PATH=$(dirname "$NODE"):$PATH" >> "$GITHUB_ENV"
+
+          chmod +x "$HVIGORW"
+          echo "sdk:     $SDK_HOME"
+          echo "hvigorw: $HVIGORW"
+          echo "ohpm:    ${OHPM:-<missing>}"
+          echo "node:    ${NODE:-<missing>}"
+          cat "$SDK_PKG"
+
+      - name: Toolchain report
+        run: |
+          uname -m
+          node --version
+          hvigorw --version
+          ohpm --version || true
+
+      - name: Install dependencies
+        run: |
+          ohpm config set registry https://ohpm.openharmony.cn/ohpm/ || true
+          ohpm install --all
+
+      - name: Build HAP
+        run: |
+          hvigorw assembleHap --mode module -p product=default \
+            -p buildMode=${{ inputs.build_mode || 'debug' }} --no-daemon
+
+      - name: Upload HAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmonygram-hap-macos
+          path: app/build/default/outputs/**/*.hap
+          if-no-files-found: error
+          retention-days: 14
