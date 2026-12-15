@@ -87,12 +87,12 @@ Demo 构建使用离线回声通道（`EchoSendChannel`），登录时输入任�
 
 | Workflow | 触发 | 内容 | 需要鸿蒙 SDK |
 | --- | --- | --- | --- |
-| `ci.yml` | PR / push main | 模块清单门禁、ArkTS 规则门禁、Node 20+22 双版本单测与覆盖率、Conventional Commits 校验 | 否 |
-| `harmony-build.yml` | PR（改动代码）/ push main / 手动 | 下载公开镜像的 Command Line Tools → `ohpm install` → `hvigorw assembleHap` → HAP artifact | 否（托管 runner 自取工具链） |
-| `release.yml` | `v*.*.*` tag | 版本一致性校验、构建、发布 GitHub Release 并附带 HAP | 否（缺 SDK 时只发布源码） |
+| `ci.yml` | PR / push main | 模块清单门禁、ArkTS 规则门禁、单测与覆盖率（`ubuntu-latest` 的 Node 20/22 + `windows-latest` 的 Node 22）、Conventional Commits 校验 | 否 |
+| `harmony-build.yml` | PR（改动代码）/ push main / 手动 / release 调用 | 下载公开镜像的 Command Line Tools → `ohpm install` → `hvigorw assembleHap` → HAP artifact；另有休眠的自托管 Windows job（`HARMONY_WIN_READY`） | 否（托管 runner 自取工具链） |
+| `release.yml` | `v*.*.*` tag | 版本一致性校验、复用 `harmony-build` 出 HAP、发布 GitHub Release 并附上产物 | 否 |
 | `codeql.yml` | PR / 每周 | JavaScript/TypeScript 静态安全分析 | 否 |
 
-鸿蒙工具链本身可以从华为云公开镜像拉到托管 runner 上（`repo.huaweicloud.com/harmonyos/ohpm/`），所以 `assembleHap` 就在 `ubuntu-latest` 上真跑，产物是 `harmonygram-hap` artifact。首次编译才暴露的那些 ArkTS 硬约束（缺 `AppScope`、`.ts` 不能引 `.ets` 入口等）记在 [docs/CI.md](docs/CI.md)。
+鸿蒙工具链本身可以从华为云公开镜像拉到托管 runner 上（`repo.huaweicloud.com/harmonyos/ohpm/`），所以 `assembleHap` 就在 `ubuntu-latest` 上真跑，产物是 `harmonygram-hap` artifact。`windows-latest` 承担静态门禁与单测——它能跑 Node 侧的一切，但装不出 Windows 版 ark 编译器（公开镜像只发 Linux 版 Command Line Tools），HAP 在 Windows 上只能靠带 DevEco Studio 的自托管机器。首次编译才暴露的那些 ArkTS 硬约束记在 [docs/CI.md](docs/CI.md)。
 
 ## 质量门槛
 

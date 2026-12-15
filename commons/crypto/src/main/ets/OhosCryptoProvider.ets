@@ -37,8 +37,9 @@ function sessionOptions(nonce: Uint8Array, aad: Uint8Array, purpose: number): hu
     { tag: huks.HuksTag.HUKS_TAG_PADDING, value: huks.HuksKeyPadding.HUKS_PADDING_NONE },
     { tag: huks.HuksTag.HUKS_TAG_BLOCK_MODE, value: huks.HuksCipherMode.HUKS_MODE_GCM },
     { tag: huks.HuksTag.HUKS_TAG_NONCE, value: nonce },
-    { tag: huks.HuksTag.HUKS_TAG_ASSOCIATED_DATA, value: aad },
-    { tag: huks.HuksTag.HUKS_TAG_AE_TAG_LEN, value: TAG_BYTES }
+    { tag: huks.HuksTag.HUKS_TAG_ASSOCIATED_DATA, value: aad }
+    // No HUKS_TAG_AE_TAG_LEN: that tag only exists on newer SDKs, and GCM is
+    // fixed at a 16-byte tag anyway, which is what TAG_BYTES already encodes.
   ];
   return { properties: properties };
 }

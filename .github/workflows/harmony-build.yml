@@ -26,6 +26,13 @@ on:
         options:
           - debug
           - release
+  workflow_call:
+    inputs:
+      build_mode:
+        description: Build mode
+        required: false
+        default: debug
+        type: string
   pull_request:
     paths:
       - 'app/**'
@@ -140,13 +147,80 @@ jobs:
           hvigorw assembleHap \
             --mode module \
             -p product=default \
-            -p buildMode=${{ github.event.inputs.build_mode || 'debug' }} \
+            -p buildMode=${{ inputs.build_mode || 'debug' }} \
             --no-daemon
 
       - name: Upload HAP
         uses: actions/upload-artifact@v4
         with:
           name: harmonygram-hap
+          path: app/build/default/outputs/**/*.hap
+          if-no-files-found: error
+          retention-days: 14
+
+  hap-windows:
+    name: assembleHap (Windows + DevEco Studio)
+    # GitHub does host `windows-latest` runners, but a HarmonyOS build cannot run
+    # there: the SDK ships native compilers per platform (es2abc.exe, restool.exe,
+    # ark_disasm.exe) and the public mirror only publishes the Linux Command Line
+    # Tools — the Windows ones are behind the login wall. So this job targets a
+    # Windows machine you own (or a VM) with DevEco Studio installed, and stays
+    # dormant until `HARMONY_WIN_READY` is set to `true`.
+    #
+    # Runner requirements: labels `self-hosted,windows,x64,harmonyos`, and one of
+    # the environment variables DEVECO_HOME / DEVECO_SDK_ROOT pointing at the
+    # DevEco Studio installation directory.
+    if: vars.HARMONY_WIN_READY == 'true'
+    runs-on: [self-hosted, windows, x64, harmonyos]
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Locate DevEco toolchain
+        run: |
+          $home = $env:DEVECO_HOME
+          if (-not $home) { $home = $env:DEVECO_SDK_ROOT }
+          if (-not $home) { echo "::error::set DEVECO_HOME on the runner to the DevEco Studio directory"; exit 1 }
+
+          $sdk = Join-Path $home 'sdk'
+          if (-not (Test-Path $sdk)) { echo "::error::no sdk directory under $home"; exit 1 }
+
+          $hvigor = Join-Path $home 'tools\hvigor\bin'
+          $ohpm = Join-Path $home 'tools\ohpm\bin'
+          $node = Join-Path $home 'tools\node'
+
+          "DEVECO_SDK_HOME=$sdk" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$hvigor`n$ohpm`n$node" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+          Write-Output "deveco: $home"
+          Write-Output "sdk:    $sdk"
+          Get-ChildItem $sdk -Name
+
+      - name: Toolchain report
+        run: |
+          node --version
+          & hvigorw.bat --version
+          & ohpm.bat --version
+
+      - name: Install dependencies
+        run: |
+          & ohpm.bat install --all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build HAP
+        run: |
+          $mode = "${{ inputs.build_mode }}"
+          if (-not $mode) { $mode = 'debug' }
+          & hvigorw.bat assembleHap --mode module -p product=default -p buildMode=$mode --no-daemon
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload HAP
+        uses: actions/upload-artifact@v4
+        with:
+          name: harmonygram-hap-windows
           path: app/build/default/outputs/**/*.hap
           if-no-files-found: error
           retention-days: 14

@@ -1,16 +1,23 @@
 # CI 与 HAP 构建
 
-`hvigorw assembleHap` 需要成套的 HarmonyOS 工具链（`hvigorw`、`ohpm`、node、`sdk/`）。这条流水线**在 GitHub 托管 runner 上真实跑编译**，不再依赖自托管机器。
+`hvigorw assembleHap` 需要成套的 HarmonyOS 工具链（`hvigorw`、`ohpm`、node、`sdk/`）。流水线不依赖自托管机器：HAP 在 `ubuntu-latest` 上真编，Windows 也在矩阵里，但承担的是另外两层。
 
 | 层 | 跑在哪 | 覆盖什么 |
 | --- | --- | --- |
-| L1 静态门禁 | `ubuntu-latest` | 模块清单/依赖边、资源引用、ArkTS 规则、Conventional Commits |
-| L2 逻辑单测 | `ubuntu-latest`（Node 20 / 22） | 协议内核、传输策略、三个 ViewModel，覆盖率阈值强制 |
-| L3 HAP 编译 | `ubuntu-latest` | `ohpm install --all` → `hvigorw assembleHap` → HAP artifact |
+| L1 静态门禁 | `ubuntu-latest` + `windows-latest` | 模块清单/依赖边、资源引用、ArkTS 规则、Conventional Commits |
+| L2 逻辑单测 | `ubuntu-latest`（Node 20/22）+ `windows-latest`（Node 22） | 协议内核、传输策略、ViewModel、覆盖率阈值 |
+| L3 HAP 编译 | `ubuntu-latest` + 可选的自托管 Windows | `ohpm install --all` → `hvigorw assembleHap` → HAP artifact |
 
-三层都是真的在跑，没有"跳过算通过"的分支。
+## GitHub 支持 Windows runner，但编不了 HAP
 
-## 工具链从哪来
+`windows-latest` 是真的 Windows Server 实例，跑 L1/L2 完全没问题，矩阵里已经加了。但鸿蒙编译链在 Windows 上有两个硬约束：
+
+1. SDK 里的编译器是**按平台分开的原生二进制**（`es2abc.exe`、`restool.exe`、`ark_disasm.exe` 对 `es2abc`、`restool`、`ark_disasm`），Linux 版 SDK 里没有 `.exe`。
+2. 华为云公开镜像 `repo.huaweicloud.com/harmonyos/ohpm/` 只发 `commandline-tools-linux-x64-*.zip`，四个版本（5.0.2 / 5.0.3 / 5.0.5 / 5.1.0）都是 Linux；Windows 版 Command Line Tools 只在登录墙后的官方下载页。
+
+所以托管 `windows-latest` 上装不出能用的 SDK。想在 Windows 上出 HAP，只有带 DevEco Studio 的机器（自托管 runner 或本机）。
+
+## 工具链从哪来（Linux 托管 runner）
 
 - `https://developer.huawei.com/consumer/cn/download/` 是登录墙后面的 SPA：真实安装包链接带短期签名票据，`curl` 拿不到，CI 里不可用。
 - 官方 Command Line Tools 走华为云公开镜像即可，无需账号、无需协议确认：
@@ -18,7 +25,30 @@
 
 `harmony-build.yml` 固定 `CLT_VERSION: 5.0.5.310`，配合同目录的 `.sha256` 做完整性校验，解压后自动定位 `bin/hvigorw`、`bin/ohpm`、`tool/node/bin/node`、`sdk/` 并写进 `DEVECO_SDK_HOME` 与 `PATH`。该版本自带 HarmonyOS 5.0.1 SDK（apiVersion 13），约 3 GB，走 `actions/cache` 之后冷启动约 30 秒。
 
-镜像里没有 26.0.1 的 CLT（只有 5.0.2 / 5.0.3 / 5.0.5 / 5.1.0），所以本地 DevEco Studio 26 与 CI 的 SDK 版本不同。只要不写死 `compileSdkVersion`，两边都能编：hvigor 用各自内置的 SDK，`compatibleSdkVersion` 只决定产物的 `minAPIVersion`。
+镜像里没有 26.0.1 的 CLT，所以本地 DevEco Studio 26 与 CI 的 SDK 版本不同。只要不写死 `compileSdkVersion`，两边都能编：hvigor 用各自内置的 SDK，`compatibleSdkVersion` 只决定产物的 `minAPIVersion`。
+
+## 自托管 Windows runner（可选）
+
+`harmony-build.yml` 里有一个 `hap-windows` job，默认休眠（`if: vars.HARMONY_WIN_READY == 'true'`）。要用它：
+
+1. 在装了 DevEco Studio 的 Windows 机器上注册 runner，标签 `self-hosted,windows,x64,harmonyos`：
+
+   ```powershell
+   .\config.cmd --url https://github.com/<owner>/harmonygram --token <token> --labels self-hosted,windows,x64,harmonyos
+   .\svc.cmd install; .\svc.cmd start
+   ```
+
+2. 给机器设一个环境变量，指向 DevEco Studio 安装目录（本机是 `D:\Program Files\Huawei\DevEco Studio`）：
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable('DEVECO_HOME', 'D:\Program Files\Huawei\DevEco Studio', 'Machine')
+   ```
+
+   job 会自己拼出 `DEVECO_SDK_HOME=<DEVECO_HOME>\sdk`，并把 `tools\hvigor\bin`、`tools\ohpm\bin`、`tools\node` 加进 `PATH`。
+
+3. 仓库 Settings → Variables 里把 `HARMONY_WIN_READY` 设为 `true`，然后手动 `workflow_dispatch` 或让路径白名单触发。
+
+不确定的机器别打开这个开关：`self-hosted` job 在 runner 不上线时会一直排队，而不是失败。
 
 ## 编译对工程结构的硬要求
 
@@ -26,18 +56,19 @@
 
 1. `AppScope/app.json5` 必须存在（bundleName、版本、icon、label）。缺了它 hvigor 5 会抛 `Cannot read properties of undefined (reading 'app')`，错误信息和真实原因完全对不上。
 2. `.ts` 文件不能 import 以 `.ets` 为入口的包。所以 `@harmonygram/core` 的 `main` 指向 `index.ts`——同一份 barrel 供 ArkTS 与 Node 两边用，不会漂移。
-3. 自定义组件的属性名不能和 `CustomComponent` 的内置 attribute 撞名（`size`、`width` 之类），否则报 not assignable。
+3. 自定义组件的属性名不能和 `CustomComponent` 的内置 attribute 撞名：`size`、`onAttach` 这类都已被占用，改成 `diameter`、`onAttachTap`。
 4. `@Entry` 组件的 `build()` 只能有一个根节点，且必须是容器组件；直接以 HAR 里的自定义组件作根不合法。
+5. `ForEach` 只收可变数组，`ReadonlyArray` 要 `.slice()` 一次。
 
 ## 本机等价校验
 
 ```bash
 npm ci
-npm run verify     # typecheck + lint（规则 + 清单）+ test
+npm run verify     # typecheck + lint（规则 + 清单）+ test + 协议向量自检
 npm run coverage   # 覆盖率阈值
 ```
 
-本机要出 HAP（可选，需要 DevEco Studio 或 Command Line Tools）：
+本机（Windows + DevEco Studio）要出 HAP：
 
 ```powershell
 $env:DEVECO_SDK_HOME = "D:\Program Files\Huawei\DevEco Studio\sdk"
@@ -62,3 +93,6 @@ CI 产出的是 **unsigned HAP**，可以装机调试，不能走 AGC 上架。�
 | `Cannot read properties of undefined (reading 'app')` | 缺 `AppScope/app.json5` | 补 app 级清单与 `$media:app_icon` / `$string:app_name` |
 | `Importing ArkTS files in JS and TS files is forbidden` | `.ts` 引用了 `.ets` 入口 | 把包入口改成 `.ts`，或把消费方改成 `.ets` |
 | `Structural typing is not supported` | 跨 `.ts`/`.ets` 边界把自定义错误类当 `Error` 传 | 形参直接用该错误类型，别退化成 `Error` |
+| `Property 'X' is not assignable to the same property in base type 'CustomComponent'` | 组件属性名撞了内置 attribute | 换名（`size` → `diameter`，`onAttach` → `onAttachTap`） |
+| `HUKS_TAG_KEY_PURPOSE` 不存在 / `HuksReturnResult` 报错 | 用错了标签名与可选 `outData` | 标签是 `HUKS_TAG_PURPOSE`；`outData` 判空后再 `new Uint8Array` |
+| `HKDFSpec` 缺 `key`、`generateSecretSync` 参数个数不对 | API 12 起密钥材料在 spec 里、只传 spec | `{ algName: 'HKDF', key, salt, info, keySize }` + `generateSecretSync(spec)` |

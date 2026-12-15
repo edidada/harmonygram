@@ -32,17 +32,12 @@ jobs:
   hap:
     name: assembleHap
     needs: verify
-    if: ${{ vars.HARMONY_SDK_READY == 'true' }}
-    runs-on: [self-hosted, linux, x64, harmonyos]
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - run: hvigorw assembleHap --mode module -p product=default -p buildMode=release --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-hap
-          path: app/build/default/outputs/**/*.hap
-          if-no-files-found: error
+    # Reuses the same hosted-runner build as `harmony-build.yml`: the Command
+    # Line Tools come from the public Huawei Cloud mirror, so a release no
+    # longer needs a self-hosted machine to attach a HAP.
+    uses: ./.github/workflows/harmony-build.yml
+    with:
+      build_mode: release
 
   publish:
     name: publish GitHub release
@@ -55,7 +50,7 @@ jobs:
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: release-hap
+          name: harmonygram-hap
           path: dist
       - name: Create release
         env:
@@ -66,6 +61,7 @@ jobs:
           if [ ${#assets[@]} -gt 0 ]; then
             gh release create "${GITHUB_REF_NAME}" "${assets[@]}" --generate-notes --title "HarmonyGram ${GITHUB_REF_NAME}"
           else
+            echo "::warning::no HAP in this run; publishing source-only release"
             gh release create "${GITHUB_REF_NAME}" --generate-notes --title "HarmonyGram ${GITHUB_REF_NAME}" \
-              --notes "No HAP attached: the HarmonyOS SDK runner was not available for this tag. Source artifacts only."
+              --notes "No HAP attached: the build job produced no artefact for this tag. Source only."
           fi

@@ -18,18 +18,26 @@ concurrency:
 
 jobs:
   manifests:
-    name: module manifests
-    runs-on: ubuntu-latest
+    name: module manifests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Verify module graph and resources
         run: node scripts/check-module-config.mjs
 
   arkts-rules:
-    name: ArkTS rules
-    runs-on: ubuntu-latest
+    name: ArkTS rules (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - name: Static rule gate
@@ -53,13 +61,20 @@ jobs:
           echo "PR title ok: $TITLE"
 
   unit-tests:
-    name: unit tests (node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: unit tests (${{ matrix.os }}, node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         node: ['20', '22']
+        # Windows gets one Node version: the point is to prove the tests, the
+        # path handling and the coverage threshold behave there too, not to
+        # double the minute bill.
+        exclude:
+          - os: windows-latest
+            node: '20'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,7 +87,7 @@ jobs:
       - name: Unit tests with coverage
         run: npm run coverage
       - name: Upload coverage
-        if: matrix.node == '22'
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '22'
         uses: actions/upload-artifact@v4
         with:
           name: coverage-lcov
