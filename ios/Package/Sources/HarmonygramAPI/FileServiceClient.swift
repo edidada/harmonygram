@@ -39,9 +39,10 @@ public final class FileServiceClient: FileTransport, @unchecked Sendable {
         request.setValue(mime, forHTTPHeaderField: "X-File-Mime")
 
         let body = try await perform(request, stage: "allocate")
-        guard let text = String(data: body, encoding: .utf8),
-              let fileId = UInt32(text.trimmingCharacters(in: .whitespacesAndNewlines)), fileId > 0 else {
-            throw FileTransferError("server returned an invalid file id", retryable: false)
+        let text = String(decoding: body, as: UTF8.self)
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+        guard let fileId = UInt32(text), fileId > 0 else {
+            throw FileTransferError("server returned an invalid file id \(text)", retryable: false)
         }
         return fileId
     }
@@ -59,9 +60,10 @@ public final class FileServiceClient: FileTransport, @unchecked Sendable {
         request.httpBody = Data(bytes)
 
         let body = try await perform(request, stage: "uploadChunk")
-        guard let text = String(data: body, encoding: .utf8),
-              let committed = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)), committed >= 0 else {
-            throw FileTransferError("server returned an invalid offset", retryable: false)
+        let text = String(decoding: body, as: UTF8.self)
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+        guard let committed = Int(text), committed >= 0 else {
+            throw FileTransferError("server returned an invalid offset \(text)", retryable: false)
         }
         return committed
     }
