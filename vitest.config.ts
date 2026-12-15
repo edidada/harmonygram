@@ -23,7 +23,10 @@ export default defineConfig({
         'features/auth/src/main/ets/AuthViewModel.ts',
         'features/auth/src/main/ets/AuthApi.ts',
         'features/chat/src/main/ets/ChatViewModel.ts',
-        'features/chatlist/src/main/ets/ChatListViewModel.ts'
+        'features/chat/src/main/ets/SecretChatViewModel.ts',
+        'features/chat/src/main/ets/AttachmentController.ts',
+        'features/chatlist/src/main/ets/ChatListViewModel.ts',
+        'features/contacts/src/main/ets/ContactsViewModel.ts'
       ],
       exclude: ['**/index.ts', '**/Types.ts'],
       thresholds: {

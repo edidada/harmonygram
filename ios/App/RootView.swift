@@ -14,7 +14,12 @@ struct RootView: View {
             case .signedOut:
                 LoginView(model: model)
             case .signedIn:
-                ChatListView(model: model)
+                TabView {
+                    ChatListView(model: model)
+                        .tabItem { Label("消息", systemImage: "bubble.left.and.bubble.right") }
+                    ContactsView(model: model)
+                        .tabItem { Label("联系人", systemImage: "person.crop.circle") }
+                }
             }
         }
         .tint(Theme.accent)

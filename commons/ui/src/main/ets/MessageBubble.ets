@@ -20,6 +20,29 @@ export struct MessageBubble {
   @Prop deleted: boolean = false;
   @Prop pending: boolean = false;
   @Prop failed: boolean = false;
+  /** `MessageMedia.kind` wire value: 0 none, 1 photo, 2 document, 3 voice, 4 video. */
+  @Prop mediaKind: number = 0;
+  /** Pre-formatted media subtitle, e.g. `1280×720 · 2.4 MB` or `0:09`. */
+  @Prop mediaLine: string = '';
+
+  private mediaLabel(): string {
+    switch (this.mediaKind) {
+      case 1:
+        return '照片';
+      case 2:
+        return '文件';
+      case 3:
+        return '语音';
+      case 4:
+        return '视频';
+      default:
+        return '';
+    }
+  }
+
+  private isWideMedia(): boolean {
+    return this.mediaKind === 1 || this.mediaKind === 4;
+  }
 
   build() {
     Row() {
@@ -27,13 +50,34 @@ export struct MessageBubble {
         Blank()
       }
       Column({ space: Theme.spaceXs }) {
-        Text(this.deleted ? '这条消息已被删除' : this.text)
-          .fontSize(Theme.fontBody)
-          .fontColor(this.deleted ? Theme.textSecondary : this.outgoing ? Theme.textOnBrand : Theme.textPrimary)
-          .fontStyle(this.deleted ? FontStyle.Italic : FontStyle.Normal)
-          .lineHeight(21)
-          .textAlign(TextAlign.Start)
-          .width('100%')
+        if (this.mediaKind > 0 && !this.deleted) {
+          Column({ space: 2 }) {
+            Text(this.mediaKind === 3 ? `▶ ${this.mediaLabel()}` : this.mediaLabel())
+              .fontSize(this.mediaKind === 3 ? Theme.fontBody : Theme.fontCaption)
+              .fontColor(this.outgoing ? '#EAF1FF' : Theme.textSecondary)
+            if (this.mediaLine.length > 0) {
+              Text(this.mediaLine)
+                .fontSize(Theme.fontCaption)
+                .fontColor(this.outgoing ? '#C9DBFF' : Theme.textSecondary)
+            }
+          }
+          .width(this.isWideMedia() ? 168 : '100%')
+          .height(this.isWideMedia() ? 126 : 40)
+          .justifyContent(FlexAlign.Center)
+          .alignItems(HorizontalAlign.Center)
+          .backgroundColor(this.outgoing ? '#4A90F8' : Theme.surface)
+          .borderRadius(Theme.radiusMd)
+        }
+
+        if (this.mediaKind === 0 || this.text.length > 0) {
+          Text(this.deleted ? '这条消息已被删除' : this.text)
+            .fontSize(Theme.fontBody)
+            .fontColor(this.deleted ? Theme.textSecondary : this.outgoing ? Theme.textOnBrand : Theme.textPrimary)
+            .fontStyle(this.deleted ? FontStyle.Italic : FontStyle.Normal)
+            .lineHeight(21)
+            .textAlign(TextAlign.Start)
+            .width('100%')
+        }
 
         Row({ space: Theme.spaceXs }) {
           if (this.edited && !this.deleted) {

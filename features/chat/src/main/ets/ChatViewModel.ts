@@ -3,7 +3,15 @@
  * Licensed under the Apache License, Version 2.0.
  */
 
-import { ChatMessage, MsgId, MsgIdGenerator, compareMsgId } from '@harmonygram/core';
+import {
+  ChatMessage,
+  MessageMedia,
+  MsgId,
+  MsgIdGenerator,
+  compareMsgId,
+  describeMedia,
+  validateMedia
+} from '@harmonygram/core';
 
 export type SendState = 'pending' | 'sent' | 'failed';
 
@@ -122,6 +130,34 @@ export class ChatViewModel {
       text: trimmed,
       outgoing: true,
       deleted: false
+    };
+    const pending: ChatItem = { message: message, state: 'pending' };
+    this.items = this.insertSorted(pending);
+    this.notify();
+    await this.deliver(pending);
+    return this.itemOf(message.msgId);
+  }
+
+  /**
+   * Sends an attachment.
+   *
+   * The descriptor is validated before the message exists, so a malformed
+   * attachment fails here instead of poisoning the reducer or the local
+   * database later. The text field is filled with the same one-line preview the
+   * chat list shows, which keeps list rendering, search and screen readers
+   * working even on a client that cannot display the media itself.
+   */
+  async sendMedia(media: MessageMedia): Promise<ChatItem | null> {
+    validateMedia(media);
+    const message: ChatMessage = {
+      msgId: this.ids.next(),
+      chatId: this.chatId,
+      senderId: 0,
+      date: Math.floor(this.now() / 1000),
+      text: describeMedia(media),
+      outgoing: true,
+      deleted: false,
+      media: media
     };
     const pending: ChatItem = { message: message, state: 'pending' };
     this.items = this.insertSorted(pending);

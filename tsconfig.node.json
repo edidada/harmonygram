@@ -31,6 +31,8 @@
     "features/chat/test/**/*.ts",
     "features/chatlist/src/main/ets/**/*.ts",
     "features/chatlist/test/**/*.ts",
+    "features/contacts/src/main/ets/**/*.ts",
+    "features/contacts/test/**/*.ts",
     "vitest.config.ts"
   ],
   "exclude": ["node_modules", "**/build", "**/.hvigor"]

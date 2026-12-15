@@ -10,7 +10,7 @@
  * insert is a plain `INSERT OR REPLACE` and the primary key doubles as the
  * pagination index (`ORDER BY msg_id_hi DESC, msg_id_lo DESC`).
  */
-export const SCHEMA_VERSION: number = 1;
+export const SCHEMA_VERSION: number = 2;
 
 export const TABLE_MESSAGES: string = 'messages';
 export const TABLE_CHATS: string = 'chats';
@@ -55,7 +55,21 @@ export const CREATE_TABLES: string[] = [
 ];
 
 /** Additive migrations; index `n` upgrades schema version `n` to `n + 1`. */
-export const MIGRATIONS: string[][] = [];
+export const MIGRATIONS: string[][] = [
+  // v1 -> v2: attachments. One nullable descriptor per message, flattened into
+  // columns rather than a JSON blob so the file service can rewrite a single
+  // field (a thumbnail id, say) without parsing every message body.
+  [
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_kind INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_file_id INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_size INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_mime TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_width INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_height INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_duration INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE ${TABLE_MESSAGES} ADD COLUMN media_thumb_id INTEGER NOT NULL DEFAULT 0`
+  ]
+];
 
 export const DROP_ALL: string[] = [
   `DROP TABLE IF EXISTS ${TABLE_MESSAGES}`,

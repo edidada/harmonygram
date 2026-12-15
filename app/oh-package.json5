@@ -13,6 +13,7 @@
     "@harmonygram/ui": "file:../commons/ui",
     "@harmonygram/auth": "file:../features/auth",
     "@harmonygram/chatlist": "file:../features/chatlist",
-    "@harmonygram/chat": "file:../features/chat"
+    "@harmonygram/chat": "file:../features/chat",
+    "@harmonygram/contacts": "file:../features/contacts"
   }
 }

@@ -13,3 +13,9 @@ export {
   TAG_BYTES
 } from './src/main/ets/CryptoProvider';
 export { OhosCryptoProvider } from './src/main/ets/OhosCryptoProvider';
+export {
+  OhosRatchetPrimitives,
+  generateX25519KeyPair,
+  randomBytes,
+  x25519SharedSecret
+} from './src/main/ets/RatchetPrimitives';

@@ -3,11 +3,23 @@
  * Licensed under the Apache License, Version 2.0.
  */
 
-import { ChatMessage, MsgId, MsgIdGenerator, Update, Logger } from '@harmonygram/core';
+import {
+  ChatMessage,
+  Contact,
+  MediaKind,
+  MessageMedia,
+  MsgId,
+  MsgIdGenerator,
+  Update,
+  Logger,
+  makeMedia
+} from '@harmonygram/core';
 import { HttpTransport, RetryPolicy, RpcClient } from '@harmonygram/network';
+import { OhosRatchetPrimitives, randomBytes } from '@harmonygram/crypto';
 import { AuthViewModel, PhoneAuthService } from '@harmonygram/auth';
 import { ChatListViewModel } from '@harmonygram/chatlist';
-import { ChatViewModel, SendChannel } from '@harmonygram/chat';
+import { ChatViewModel, SecretChatViewModel, SendChannel } from '@harmonygram/chat';
+import { ContactsViewModel } from '@harmonygram/contacts';
 
 const TAG: string = 'AppRuntime';
 const ENDPOINT: string = 'https://api.harmonygram.example';
@@ -36,6 +48,8 @@ export class AppRuntime {
   readonly listModel: ChatListViewModel = new ChatListViewModel();
   readonly authModel: AuthViewModel;
   readonly channel: SendChannel = new EchoSendChannel();
+  readonly contactsModel: ContactsViewModel = new ContactsViewModel(AppRuntime.demoDirectory());
+  private readonly ratchet: OhosRatchetPrimitives = new OhosRatchetPrimitives();
 
   private readonly transport: HttpTransport = new HttpTransport(ENDPOINT);
   private readonly rpc: RpcClient;
@@ -49,6 +63,28 @@ export class AppRuntime {
 
   createChatModel(chatId: number): ChatViewModel {
     return new ChatViewModel(chatId, this.msgIds, this.channel, () => Date.now());
+  }
+
+  /** Secret-chat state for one conversation; the page owns the toggle. */
+  createSecretModel(chatId: number): SecretChatViewModel {
+    return new SecretChatViewModel(chatId, this.ratchet);
+  }
+
+  /**
+   * Starts a local session so the encryption path can be exercised without a
+   * server or a second device.
+   *
+   * This is explicitly a demo: both chain keys come from one locally generated
+   * secret, so there is no peer and no authentication. The real handshake —
+   * X25519 key exchange over an out-of-band channel, salt binding both public
+   * keys, fingerprint comparison — is `docs/PROTOCOL.md` § Secret chats and is
+   * wired in `commons/crypto`. Shipping the demo path while pretending
+   * otherwise would be the worst possible outcome, so the UI labels it.
+   */
+  startDemoSecret(model: SecretChatViewModel): void {
+    const sessionId: number = ((model.chatId << 16) ^ (Date.now() & 0xffff)) >>> 0;
+    model.begin(sessionId, randomBytes(32), randomBytes(32), 'initiator');
+    Logger.warn('AppRuntime', `secret session ${sessionId} started in demo mode (no peer)`);
   }
 
   historyOf(chatId: number): ChatMessage[] {
@@ -70,13 +106,29 @@ export class AppRuntime {
       { kind: 'newMessage', chatTitle: 'HarmonyGram 团队', message: this.demoMessage(2, now - 8600, 'CI 全绿，0.1.0 可以打 tag 了', false) },
       { kind: 'newMessage', message: this.demoMessage(2, now - 8500, '收到，我把构建产物传到 release 页', true) },
       { kind: 'newMessage', chatTitle: 'Bob', message: this.demoMessage(3, now - 172800, '文件已经发你邮箱了', false) },
+      {
+        kind: 'newMessage',
+        message: this.demoMessage(3, now - 172700, '截图在这', false, makeMedia(
+          MediaKind.Photo,
+          1001,
+          184_320,
+          'image/jpeg',
+          { width: 1280, height: 720, thumbFileId: 1002 }
+        ))
+      },
       { kind: 'chatMeta', chatId: 2, pinned: true, muted: true }
     ];
     this.listModel.applyAll(updates);
     Logger.info(TAG, `seeded ${updates.length} demo updates`);
   }
 
-  private demoMessage(chatId: number, date: number, text: string, outgoing: boolean): ChatMessage {
+  private demoMessage(
+    chatId: number,
+    date: number,
+    text: string,
+    outgoing: boolean,
+    media?: MessageMedia
+  ): ChatMessage {
     const msgId: MsgId = { hi: date, lo: 0 };
     const message: ChatMessage = {
       msgId: msgId,
@@ -85,7 +137,8 @@ export class AppRuntime {
       date: date,
       text: text,
       outgoing: outgoing,
-      deleted: false
+      deleted: false,
+      media: media
     };
     const bucket: ChatMessage[] | undefined = this.history.get(chatId);
     if (bucket === undefined) {
@@ -94,6 +147,24 @@ export class AppRuntime {
       bucket.push(message);
     }
     return message;
+  }
+
+  /**
+   * Sample directory for the offline build.
+   *
+   * Real deployments replace this with the server's contact list; the ranking
+   * (and therefore the order on screen) is identical either way, because it
+   * lives in `@harmonygram/core`.
+   */
+  private static demoDirectory(): Contact[] {
+    return [
+      { userId: 101, displayName: 'Alice', username: 'alice', phone: '+8613800000101', lastSeen: 0 },
+      { userId: 102, displayName: 'Bob', username: 'bob_dev', phone: '+8613800000102' },
+      { userId: 103, displayName: '张伟', username: 'zhangwei', phone: '13900000103' },
+      { userId: 104, displayName: 'Carol Wu', username: 'carol' },
+      { userId: 105, displayName: 'Alicia Keys', username: 'aliciak' },
+      { userId: 106, displayName: 'Dave', username: 'dave_x', phone: '+8613800000106' }
+    ];
   }
 }
 
