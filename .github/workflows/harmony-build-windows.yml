@@ -2,15 +2,15 @@ name: harmony-build-windows
 
 # 在 GitHub 托管的 windows-latest 上编译 HAP。
 #
-# 为什么不走 Linux：harmony-build.yml 用的 Command Line Tools 里，SDK 的
-# 编译器是分平台的原生二进制（es2abc / restool / ark_disasm），Linux 包在
-# Windows 上跑不起来；实测 windows-latest（Windows Server 2025）的 WSL 也没
-# 装任何发行版（"has no installed distributions"），WSL 路线同样不通。
-# 因此这里必须用「Windows 那一半 SDK」。
+# 路线：windows-latest（Windows Server 2025 + WSL 3）里装一个 Ubuntu 发行版，
+# 然后直接跑官方的 Linux 版 Command Line Tools。实测 WSL 在该镜像里可以安装并
+# 运行（`uname -a` → Linux 6.18 x86_64），所以 Windows 侧不需要 Windows 那一半
+# SDK，也不需要自托管或任何私有工具链包：工具链来自华为云公开镜像，与
+# harmony-build.yml 完全同源、同版本、同 sha256。
 #
-# 华为云公开镜像只发布 Linux 包，官方下载页又是登录态签名链接，所以工具链
-# 需要自己托管一次：scripts/pack-win-toolchain.ps1 从本机 DevEco 裁出约 1.2 GB
-# 的包，传私有 release，再把资产地址填进 HARMONY_WIN_TOOLCHAIN_URL。
+# 不用 Windows 原生 SDK 的原因：SDK 里的 es2abc / restool / ark_disasm 是分平台
+# 的二进制，Windows 版只在 Windows 的 Command Line Tools 里，而那个包在官方页
+# 后面（登录态 + 签名链接），CI 拿不到。
 
 on:
   workflow_dispatch:
@@ -39,6 +39,7 @@ on:
       - 'oh-package.json5'
       - 'hvigor/**'
       - 'hvigorfile.ts'
+      - 'scripts/ci/**'
       - '.github/workflows/harmony-build-windows.yml'
   push:
     branches:
@@ -53,104 +54,51 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TOOLCHAIN_ROOT: ${{ github.workspace }}\.harmony-toolchain-win
+  CLT_VERSION: '5.0.5.310'
+  CLT_URL: 'https://repo.huaweicloud.com/harmonyos/ohpm/5.0.5/commandline-tools-linux-x64-5.0.5.310.zip'
+  CLT_SHA256: 'f5b4240807c24457294b6469c6d39c1c00b5d9e06c391852d633a5da7ff28c6d'
+  # 放在 workspace 里而不是 WSL 家目录：job 结束后发行版就没了，只有 workspace
+  # 上的文件能被 actions/cache 持久化。
+  CLT_ROOT: ${{ github.workspace }}\.harmony-clt-wsl
 
 jobs:
   hap:
-    name: assembleHap (windows-latest + native SDK)
+    name: assembleHap (windows-latest + WSL)
     runs-on: windows-latest
     timeout-minutes: 60
-    # 没有工具链就不跑：托管镜像里没有 Windows 那一半 SDK，硬跑只会失败。
-    if: vars.HARMONY_WIN_TOOLCHAIN_URL != ''
     steps:
       - uses: actions/checkout@v7
 
-      - name: Restore toolchain cache
-        id: cache
+      - name: Install WSL distribution
+        shell: pwsh
+        run: |
+          # 镜像自带 WSL 3 但没有发行版；已经有了就跳过（重复安装会报错）。
+          $distros = (wsl -l -q) 2>$null
+          if (-not ($distros -match 'Ubuntu')) {
+            wsl --install --no-launch --distribution Ubuntu
+          }
+          wsl -l -v
+          wsl --distribution Ubuntu -- uname -a
+
+      - name: Restore Command Line Tools cache
+        id: clt-cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.TOOLCHAIN_ROOT }}
-          key: harmony-win-toolchain-${{ vars.HARMONY_WIN_TOOLCHAIN_KEY }}
+          path: ${{ env.CLT_ROOT }}
+          key: harmony-clt-wsl-${{ env.CLT_VERSION }}
 
-      - name: Download and verify toolchain
-        if: steps.cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        env:
-          URL: ${{ vars.HARMONY_WIN_TOOLCHAIN_URL }}
-          SHA256: ${{ vars.HARMONY_WIN_TOOLCHAIN_SHA256 }}
-          TOKEN: ${{ secrets.HARMONY_WIN_TOOLCHAIN_TOKEN }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Force -Path $env:TOOLCHAIN_ROOT | Out-Null
-          $zip = Join-Path $env:TOOLCHAIN_ROOT 'toolchain.zip'
-          $headers = @{}
-          if ($env:TOKEN) {
-            $headers['Authorization'] = "Bearer $env:TOKEN"
-            $headers['Accept'] = 'application/octet-stream'
-          }
-          Write-Host "downloading $env:URL"
-          Invoke-WebRequest -Uri $env:URL -Headers $headers -OutFile $zip -MaximumRedirection 5
-          $size = (Get-Item $zip).Length
-          Write-Host "downloaded $([math]::Round($size/1MB,1)) MB"
-          if ($env:SHA256) {
-            $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
-            if ($actual -ne $env:SHA256.ToLower()) {
-              throw "sha256 mismatch: expected $env:SHA256, got $actual"
-            }
-            Write-Host 'checksum ok'
-          } else {
-            Write-Host '::warning::HARMONY_WIN_TOOLCHAIN_SHA256 not set, skipping checksum'
-          }
-          Write-Host 'extracting'
-          & tar.exe -xf $zip -C $env:TOOLCHAIN_ROOT
-          if ($LASTEXITCODE -ne 0) { throw "tar failed with $LASTEXITCODE" }
-          Remove-Item -LiteralPath $zip -Force
-
-      - name: Locate toolchain
+      - name: Build HAP inside WSL
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $root = $env:TOOLCHAIN_ROOT
-          $sdkPkg = Get-ChildItem -LiteralPath $root -Recurse -Filter 'sdk-pkg.json' |
-            Sort-Object { $_.FullName.Length } | Select-Object -First 1
-          if (-not $sdkPkg) { throw 'no sdk-pkg.json in the bundle: it does not contain an SDK' }
-          $sdkHome = Split-Path (Split-Path $sdkPkg.FullName -Parent) -Parent
-
-          $hvigorw = Get-ChildItem -LiteralPath $root -Recurse -Filter 'hvigorw.bat' | Select-Object -First 1
-          $ohpm = Get-ChildItem -LiteralPath $root -Recurse -Filter 'ohpm.bat' | Select-Object -First 1
-          $node = Get-ChildItem -LiteralPath $root -Recurse -Filter 'node.exe' | Select-Object -First 1
-          if (-not $hvigorw) { throw 'hvigorw.bat not found in the bundle' }
-
-          "DEVECO_SDK_HOME=$sdkHome" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          $paths = @((Split-Path $hvigorw.FullName -Parent))
-          if ($ohpm) { $paths += (Split-Path $ohpm.FullName -Parent) }
-          if ($node) { $paths += (Split-Path $node.FullName -Parent) }
-          $paths | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-
-          Write-Host "sdk:     $sdkHome"
-          Write-Host "hvigorw: $($hvigorw.FullName)"
-          Write-Host "ohpm:    $($ohpm.FullName)"
-          Write-Host "node:    $($node.FullName)"
-          Get-Content -LiteralPath $sdkPkg.FullName
-
-      - name: Toolchain report
-        shell: pwsh
-        run: |
-          node --version
-          hvigorw --version
-          ohpm --version
-
-      - name: Install dependencies
-        shell: pwsh
-        run: |
-          ohpm config set registry https://ohpm.openharmony.cn/ohpm/
-          ohpm install --all
-
-      - name: Build HAP
-        shell: pwsh
-        run: |
-          hvigorw assembleHap --mode module -p product=default `
-            -p buildMode=${{ inputs.build_mode || 'debug' }} --no-daemon
+          $script = (& wsl -- wslpath -a "$env:GITHUB_WORKSPACE/scripts/ci/build-hap-in-wsl.sh").Trim()
+          $src = (& wsl -- wslpath -a "$env:GITHUB_WORKSPACE").Trim()
+          $clt = (& wsl -- wslpath -a "$env:CLT_ROOT").Trim()
+          Write-Host "script=$script"
+          Write-Host "src=$src"
+          Write-Host "clt=$clt"
+          wsl --distribution Ubuntu -- bash "$script" `
+            "$env:CLT_URL" "$env:CLT_SHA256" "$clt" "${{ inputs.build_mode || 'debug' }}" "$src"
+          if ($LASTEXITCODE -ne 0) { throw "build failed with $LASTEXITCODE" }
 
       - name: Upload HAP
         uses: actions/upload-artifact@v4
