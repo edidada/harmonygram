@@ -17,6 +17,10 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
       include: [
         'commons/core/src/main/ets/protocol/**/*.ts',
+        'commons/core/src/main/ets/contacts/**/*.ts',
+        'commons/core/src/main/ets/crypto/Sha256.ts',
+        'commons/core/src/main/ets/crypto/DoubleRatchet.ts',
+        'commons/core/src/main/ets/files/**/*.ts',
         'commons/network/src/main/ets/policy/**/*.ts',
         'commons/network/src/main/ets/Transport.ts',
         'commons/ui/src/main/ets/format/**/*.ts',

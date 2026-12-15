@@ -86,4 +86,39 @@ export {
   writeSecretEnvelope
 } from '../crypto/ChainRatchet';
 
+export { Sha256, sha256Hex } from '../crypto/Sha256';
+
+export {
+  DoubleRatchetSession,
+  DhKeyPair,
+  DhPrimitives,
+  FullRatchetPrimitives,
+  RATCHET_KEY_BYTES,
+  RATCHET_MAX_SKIP,
+  RATCHET_MAX_STORED_KEYS,
+  RATCHET_VERSION,
+  RatchetHeader,
+  RatchetMessage,
+  RatchetSnapshot,
+  ratchetAad,
+  ratchetNonce,
+  readRatchetHeader,
+  writeRatchetHeader
+} from '../crypto/DoubleRatchet';
+
+export {
+  DEFAULT_CHUNK_BYTES,
+  DEFAULT_MAX_ATTEMPTS,
+  FileChunkSink,
+  FileChunkSource,
+  FileDownloader,
+  FileTransferError,
+  FileTransport,
+  FileUploader,
+  TransferOptions,
+  TransferProgress,
+  UploadResult,
+  hashSource
+} from '../files/FileTransfer';
+
 export { LogLevel, LogSink, Logger } from '../log/Logger';

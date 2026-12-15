@@ -27,6 +27,18 @@ import {
 } from '../commons/core/src/main/ets/crypto/ChainRatchet.ts';
 import { encodeUtf8 as encodeSecretUtf8 } from '../commons/core/src/main/ets/protocol/Bytes.ts';
 import { nodePrimitives, x25519Public, x25519Shared } from '../commons/core/test/support/node-primitives.ts';
+import { sha256Hex } from '../commons/core/src/main/ets/crypto/Sha256.ts';
+import {
+  DoubleRatchetSession,
+  DhKeyPair,
+  RatchetHeader,
+  writeRatchetHeader
+} from '../commons/core/src/main/ets/crypto/DoubleRatchet.ts';
+import {
+  keyPairFromSecret,
+  secretKey,
+  scriptedDhFromPairs
+} from '../commons/core/test/support/node-dh.ts';
 
 interface EncodeVector {
   readonly name: string;
@@ -355,6 +367,135 @@ const secret: SecretVectors = {
   }
 };
 
+// ---------------------------------------------------------------- sha256 ----
+
+interface Sha256Vector {
+  readonly name: string;
+  readonly inputHex: string;
+  readonly digestHex: string;
+}
+
+function repeat(byte: number, count: number): Uint8Array {
+  const out: Uint8Array = new Uint8Array(count);
+  out.fill(byte);
+  return out;
+}
+
+function asciiBytes(text: string): Uint8Array {
+  return new Uint8Array(Buffer.from(text, 'utf8'));
+}
+
+/**
+ * Padding boundaries matter more than volume here: 55/56/64 bytes are exactly
+ * where the length field and the extra block appear, so a wrong implementation
+ * disagrees on the first sample. Long-input hashing is covered by the unit
+ * tests instead of shipping megabytes of hex in the spec.
+ */
+const sha256Vectors: Sha256Vector[] = [
+  { name: 'empty', inputHex: '', digestHex: sha256Hex(new Uint8Array(0)) },
+  { name: 'abc', inputHex: toHex(asciiBytes('abc')), digestHex: sha256Hex(asciiBytes('abc')) },
+  {
+    name: 'nist-448-bit',
+    inputHex: toHex(asciiBytes('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')),
+    digestHex: sha256Hex(asciiBytes('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'))
+  },
+  { name: '55-bytes', inputHex: toHex(repeat(0x61, 55)), digestHex: sha256Hex(repeat(0x61, 55)) },
+  { name: '56-bytes', inputHex: toHex(repeat(0x61, 56)), digestHex: sha256Hex(repeat(0x61, 56)) },
+  { name: '64-bytes', inputHex: toHex(repeat(0x61, 64)), digestHex: sha256Hex(repeat(0x61, 64)) },
+  { name: '200-bytes', inputHex: toHex(payloadBytes(200)), digestHex: sha256Hex(payloadBytes(200)) }
+];
+
+/** Deterministic pattern, the same one the Swift tests use for file payloads. */
+function payloadBytes(length: number): Uint8Array {
+  const out: Uint8Array = new Uint8Array(length);
+  for (let i = 0; i < length; i++) {
+    out[i] = (i * 13 + 5) & 0xff;
+  }
+  return out;
+}
+
+// --------------------------------------------------------------- ratchet ----
+
+interface RatchetStepVector {
+  readonly op: 'encrypt' | 'decrypt';
+  readonly party: 'alice' | 'bob';
+  readonly plaintext: string;
+  readonly headerHex: string;
+  readonly ciphertextHex: string;
+}
+
+interface RatchetVectors {
+  readonly sessionId: number;
+  readonly sharedSecretHex: string;
+  readonly alicePrivateKeysHex: string[];
+  readonly bobPrivateKeysHex: string[];
+  readonly responderInitialKeyHex: string;
+  readonly steps: RatchetStepVector[];
+}
+
+const RATCHET_SESSION: number = 0x10203040;
+const ratchetShared: Uint8Array = repeat(0x5a, 32);
+const aliceKeys: DhKeyPair[] = [1, 2, 3, 4].map((seed: number) => keyPairFromSecret(secretKey(seed)));
+const bobKeys: DhKeyPair[] = [12, 13].map((seed: number) => keyPairFromSecret(secretKey(seed)));
+const bobInitial: DhKeyPair = keyPairFromSecret(secretKey(11));
+
+const aliceRatchet: DoubleRatchetSession = DoubleRatchetSession.initiator(
+  RATCHET_SESSION,
+  ratchetShared,
+  bobInitial.publicKey,
+  scriptedDhFromPairs(aliceKeys)
+);
+const bobRatchet: DoubleRatchetSession = DoubleRatchetSession.responder(
+  RATCHET_SESSION,
+  ratchetShared,
+  bobInitial,
+  scriptedDhFromPairs(bobKeys)
+);
+
+function headerHexOf(header: RatchetHeader): string {
+  const writer: BytesWriter = new BytesWriter();
+  writeRatchetHeader(writer, header);
+  return toHex(writer.toUint8Array());
+}
+
+const ratchetSteps: RatchetStepVector[] = [];
+
+function send(from: DoubleRatchetSession, to: DoubleRatchetSession, party: 'alice' | 'bob', plaintext: string): void {
+  const message = from.encrypt(encodeUtf8(plaintext));
+  ratchetSteps.push({
+    op: 'encrypt',
+    party,
+    plaintext,
+    headerHex: headerHexOf(message.header),
+    ciphertextHex: toHex(message.ciphertext)
+  });
+  const opened: string = Buffer.from(to.decrypt(message.header, message.ciphertext)).toString('utf8');
+  if (opened !== plaintext) {
+    throw new Error(`ratchet round trip mangled ${plaintext}`);
+  }
+  ratchetSteps.push({
+    op: 'decrypt',
+    party: party === 'alice' ? 'bob' : 'alice',
+    plaintext,
+    headerHex: headerHexOf(message.header),
+    ciphertextHex: toHex(message.ciphertext)
+  });
+}
+
+send(aliceRatchet, bobRatchet, 'alice', 'a1');
+send(bobRatchet, aliceRatchet, 'bob', 'b1');
+send(aliceRatchet, bobRatchet, 'alice', 'a2');
+send(bobRatchet, aliceRatchet, 'bob', 'after');
+
+const ratchetVectors: RatchetVectors = {
+  sessionId: RATCHET_SESSION,
+  sharedSecretHex: toHex(ratchetShared),
+  alicePrivateKeysHex: aliceKeys.map((pair: DhKeyPair) => toHex(pair.privateKey)),
+  bobPrivateKeysHex: bobKeys.map((pair: DhKeyPair) => toHex(pair.privateKey)),
+  responderInitialKeyHex: toHex(bobInitial.privateKey),
+  steps: ratchetSteps
+};
+
 const document = {
   version: 1,
   generatedBy: 'scripts/gen-protocol-vectors.mts',
@@ -365,7 +506,9 @@ const document = {
   pts: ptsCases,
   media: mediaVectors,
   contacts,
-  secret
+  secret,
+  sha256: sha256Vectors,
+  ratchet: ratchetVectors
 };
 
 const target = resolve(process.cwd(), 'spec/hgtp1-vectors.json');
@@ -375,5 +518,6 @@ console.log(`wrote ${target}`);
 console.log(
   `  ${encodeFrames.length} frames, ${utf8.length} utf8, ${varUints.length} varuint, ` +
     `${msgIds.length} msgid, ${ptsCases.length} pts, ${mediaVectors.length} media, ` +
-    `${contacts.queries.length} contact queries, ${secretSteps.length} secret steps`
+    `${contacts.queries.length} contact queries, ${secretSteps.length} secret steps, ` +
+    `${sha256Vectors.length} sha256, ${ratchetSteps.length} ratchet steps`
 );

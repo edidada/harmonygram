@@ -18,6 +18,8 @@ private struct FeatureVectors: Decodable {
     let media: [MediaVector]
     let contacts: ContactsVector
     let secret: SecretVector
+    let sha256: [Sha256Vector]
+    let ratchet: RatchetVector
 
     static func load() throws -> FeatureVectors {
         let url = URL(fileURLWithPath: #filePath)
@@ -91,6 +93,29 @@ private struct SecretVector: Decodable {
 
 private func hexBytes(_ hex: String) -> [UInt8] {
     BytesReader(hex: hex).rest()
+}
+
+private struct Sha256Vector: Decodable {
+    let name: String
+    let inputHex: String
+    let digestHex: String
+}
+
+private struct RatchetStepVector: Decodable {
+    let op: String
+    let party: String
+    let plaintext: String
+    let headerHex: String
+    let ciphertextHex: String
+}
+
+private struct RatchetVector: Decodable {
+    let sessionId: UInt32
+    let sharedSecretHex: String
+    let alicePrivateKeysHex: [String]
+    let bobPrivateKeysHex: [String]
+    let responderInitialKeyHex: String
+    let steps: [RatchetStepVector]
 }
 
 /// Media, contact ranking and the secret-chat ratchet, checked against the same
@@ -217,6 +242,81 @@ final class FeatureVectorTests: XCTestCase {
         writeSecretEnvelope(writer, envelope)
         let decoded = try readSecretEnvelope(BytesReader(writer.finish()))
         XCTAssertEqual(decoded, envelope)
+    }
+
+    // MARK: - SHA-256
+
+    func testSha256MatchesReference() throws {
+        XCTAssertFalse(vectors.sha256.isEmpty)
+        for vector in vectors.sha256 {
+            let input = hexBytes(vector.inputHex)
+            XCTAssertEqual(sha256Hex(input), vector.digestHex, "sha256 \(vector.name)")
+
+            // The streaming path must agree with the one-shot path, including
+            // across arbitrary split points.
+            var hasher = Sha256()
+            try hasher.update(Array(input.prefix(1)))
+            try hasher.update(Array(input.dropFirst(1)))
+            XCTAssertEqual(try hasher.hexDigest(), vector.digestHex, "sha256 streaming \(vector.name)")
+        }
+    }
+
+    func testSha256RefusesToBeReused() throws {
+        var hasher = Sha256()
+        try hasher.update([0x61])
+        _ = try hasher.digest()
+        XCTAssertThrowsError(try hasher.update([0x62]))
+        XCTAssertThrowsError(try hasher.digest())
+    }
+
+    // MARK: - Double ratchet
+
+    func testRatchetConversationMatchesReference() throws {
+        let vector = vectors.ratchet
+        let aliceKeys = vector.alicePrivateKeysHex.map { hexBytes($0) }
+        let bobKeys = vector.bobPrivateKeysHex.map { hexBytes($0) }
+        let bobInitial = try scriptedKeyPair(hexBytes(vector.responderInitialKeyHex))
+
+        let alice = try DoubleRatchetSession.initiator(
+            sessionId: vector.sessionId,
+            sharedSecret: hexBytes(vector.sharedSecretHex),
+            remotePublicKey: bobInitial.publicKey,
+            primitives: ScriptedDh(pairs: aliceKeys.compactMap { try? scriptedKeyPair($0) })
+        )
+        let bob = try DoubleRatchetSession.responder(
+            sessionId: vector.sessionId,
+            sharedSecret: hexBytes(vector.sharedSecretHex),
+            keyPair: bobInitial,
+            primitives: ScriptedDh(pairs: bobKeys.compactMap { try? scriptedKeyPair($0) })
+        )
+
+        XCTAssertFalse(vector.steps.isEmpty)
+        var inFlight: RatchetMessage?
+        for step in vector.steps {
+            switch step.op {
+            case "encrypt":
+                let sender = step.party == "alice" ? alice : bob
+                let message = try sender.encrypt(Array(step.plaintext.utf8))
+                let writer = BytesWriter()
+                writeRatchetHeader(writer, message.header)
+                XCTAssertEqual(writer.hexString(), step.headerHex, "header for \(step.plaintext)")
+                XCTAssertEqual(message.ciphertext.hexString, step.ciphertextHex, "ciphertext for \(step.plaintext)")
+                inFlight = message
+            case "decrypt":
+                let receiver = step.party == "alice" ? alice : bob
+                guard let message = inFlight else {
+                    XCTFail("decrypt without a preceding encrypt at \(step.plaintext)")
+                    return
+                }
+                let plaintext = try receiver.decrypt(header: message.header, ciphertext: message.ciphertext)
+                XCTAssertEqual(Array(String(decoding: plaintext, as: UTF8.self).utf8), Array(step.plaintext.utf8))
+                inFlight = nil
+            default:
+                XCTFail("unknown op \(step.op)")
+            }
+        }
+        XCTAssertNil(inFlight)
+        XCTAssertGreaterThan(alice.receivingCounter, 0)
     }
 
     // MARK: - X25519

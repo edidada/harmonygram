@@ -445,5 +445,115 @@
       "bobPublicHex": "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
       "sharedHex": "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
     }
+  },
+  "sha256": [
+    {
+      "name": "empty",
+      "inputHex": "",
+      "digestHex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "abc",
+      "inputHex": "616263",
+      "digestHex": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    {
+      "name": "nist-448-bit",
+      "inputHex": "6162636462636465636465666465666765666768666768696768696a68696a6b696a6b6c6a6b6c6d6b6c6d6e6c6d6e6f6d6e6f706e6f7071",
+      "digestHex": "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+    },
+    {
+      "name": "55-bytes",
+      "inputHex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "digestHex": "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"
+    },
+    {
+      "name": "56-bytes",
+      "inputHex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "digestHex": "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"
+    },
+    {
+      "name": "64-bytes",
+      "inputHex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "digestHex": "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
+    },
+    {
+      "name": "200-bytes",
+      "inputHex": "05121f2c394653606d7a8794a1aebbc8d5e2effc091623303d4a5764717e8b98a5b2bfccd9e6f3000d1a2734414e5b6875828f9ca9b6c3d0ddeaf704111e2b3845525f6c798693a0adbac7d4e1eefb0815222f3c495663707d8a97a4b1becbd8e5f2ff0c192633404d5a6774818e9ba8b5c2cfdce9f603101d2a3744515e6b7885929facb9c6d3e0edfa0714212e3b4855626f7c8996a3b0bdcad7e4f1fe0b1825323f4c596673808d9aa7b4c1cedbe8f5020f1c293643505d6a7784919eabb8c5d2dfecf9061320",
+      "digestHex": "5662cd43a9a08890f6eea10b9cb37854163d54629a5ca604a03e88c3ce47419f"
+    }
+  ],
+  "ratchet": {
+    "sessionId": 270544960,
+    "sharedSecretHex": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "alicePrivateKeysHex": [
+      "1f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8",
+      "3e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb02091017",
+      "5d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f36",
+      "7c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e55"
+    ],
+    "bobPrivateKeysHex": [
+      "747b828990979ea5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d",
+      "939aa1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e656c"
+    ],
+    "responderInitialKeyHex": "555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e",
+    "steps": [
+      {
+        "op": "encrypt",
+        "party": "alice",
+        "plaintext": "a1",
+        "headerHex": "0240302010000000000000000020e57c695eb2c613c1be54eb615343e82b6a954f88409aa3ad1fa739d0041f1a26",
+        "ciphertextHex": "070f7910740aa00b8f63039c6fdc370eea2c"
+      },
+      {
+        "op": "decrypt",
+        "party": "bob",
+        "plaintext": "a1",
+        "headerHex": "0240302010000000000000000020e57c695eb2c613c1be54eb615343e82b6a954f88409aa3ad1fa739d0041f1a26",
+        "ciphertextHex": "070f7910740aa00b8f63039c6fdc370eea2c"
+      },
+      {
+        "op": "encrypt",
+        "party": "bob",
+        "plaintext": "b1",
+        "headerHex": "0240302010000000000000000020080eb4fb14e43a2da458c52d26662c7b0ee3c6238c62860a3386721be0baa200",
+        "ciphertextHex": "41612057f969a78683fe44bebbcb8e3f1a27"
+      },
+      {
+        "op": "decrypt",
+        "party": "alice",
+        "plaintext": "b1",
+        "headerHex": "0240302010000000000000000020080eb4fb14e43a2da458c52d26662c7b0ee3c6238c62860a3386721be0baa200",
+        "ciphertextHex": "41612057f969a78683fe44bebbcb8e3f1a27"
+      },
+      {
+        "op": "encrypt",
+        "party": "alice",
+        "plaintext": "a2",
+        "headerHex": "0240302010010000000000000020b99fe0f4c73a06edee98321e8753ab3e17d483a84b47b426f3d246fd0212920e",
+        "ciphertextHex": "989a5df6d4e68877de734776ad1c557192ba"
+      },
+      {
+        "op": "decrypt",
+        "party": "bob",
+        "plaintext": "a2",
+        "headerHex": "0240302010010000000000000020b99fe0f4c73a06edee98321e8753ab3e17d483a84b47b426f3d246fd0212920e",
+        "ciphertextHex": "989a5df6d4e68877de734776ad1c557192ba"
+      },
+      {
+        "op": "encrypt",
+        "party": "bob",
+        "plaintext": "after",
+        "headerHex": "0240302010010000000000000020b581212de1db954ddb11ad97d2f3f7255644971db23e091494f140bced3c5f1c",
+        "ciphertextHex": "b3e3933ad81306b23d57d98e05e43a8f5bec2e2a6e"
+      },
+      {
+        "op": "decrypt",
+        "party": "alice",
+        "plaintext": "after",
+        "headerHex": "0240302010010000000000000020b581212de1db954ddb11ad97d2f3f7255644971db23e091494f140bced3c5f1c",
+        "ciphertextHex": "b3e3933ad81306b23d57d98e05e43a8f5bec2e2a6e"
+      }
+    ]
   }
 }
