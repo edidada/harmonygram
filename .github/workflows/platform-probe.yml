@@ -1,0 +1,48 @@
+name: platform-probe
+
+# 一次性探测：windows-latest 上 WSL 是否可用（能不能跑 Linux 的 ELF 二进制）、
+# macos-latest 的架构与工具。结论写进 docs/CI.md 后再决定 win/mac 的构建路线。
+# 只在手动触发时运行，不参与 push/PR。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-wsl:
+    name: windows-latest / WSL
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: WSL status
+        shell: pwsh
+        run: |
+          wsl --status
+          wsl -l -v
+
+      - name: WSL kernel and distro
+        shell: pwsh
+        run: |
+          wsl -- uname -a
+          wsl -- cat /etc/os-release
+
+      - name: Can it run ELF and node
+        shell: pwsh
+        run: |
+          wsl -- bash -lc 'echo hello-from-wsl; which curl unzip node || true; getconf LONG_BIT'
+
+      - name: Does WSL see the workspace
+        shell: pwsh
+        run: |
+          wsl -- wslpath -a "$env:GITHUB_WORKSPACE"
+          wsl -- ls /mnt
+
+  macos-arch:
+    name: macos-latest / arch
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: uname -a; sw_vers; xcodebuild -version | head -2
+      - run: which swift xcodegen node npm zip ditto curl
