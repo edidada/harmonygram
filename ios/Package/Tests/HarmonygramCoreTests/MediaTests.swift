@@ -109,7 +109,8 @@ final class MediaTests: XCTestCase {
         XCTAssertEqual(formatBytes(999), "999 B")
         XCTAssertEqual(formatBytes(1024), "1.0 KB")
         XCTAssertEqual(formatBytes(3_670_016), "3.5 MB")
-        XCTAssertEqual(formatBytes(12 * 1024 * 1024 * 1024), "12 GB")
+        XCTAssertEqual(formatBytes(3 * 1024 * 1024 * 1024), "3.0 GB")
+        XCTAssertEqual(formatBytes(UInt32.max), "4.0 GB")
     }
 
     func testDurationFormatting() {
