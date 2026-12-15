@@ -45,25 +45,29 @@ struct ChatPageEntry {
   }
 
   build() {
-    ChatPage({
-      title: this.title,
-      items: this.items,
-      failedCount: this.failedCount,
-      onBack: () => {
-        router.back();
-      },
-      onSend: (text: string) => {
-        const model: ChatViewModel | null = this.model;
-        if (model !== null) {
-          model.send(text);
+    Column() {
+      ChatPage({
+        title: this.title,
+        items: this.items,
+        failedCount: this.failedCount,
+        onBack: () => {
+          router.back();
+        },
+        onSend: (text: string) => {
+          const model: ChatViewModel | null = this.model;
+          if (model !== null) {
+            model.send(text);
+          }
+        },
+        onRetry: (msgId: MsgId) => {
+          const model: ChatViewModel | null = this.model;
+          if (model !== null) {
+            model.retry(msgId);
+          }
         }
-      },
-      onRetry: (msgId: MsgId) => {
-        const model: ChatViewModel | null = this.model;
-        if (model !== null) {
-          model.retry(msgId);
-        }
-      }
-    })
+      })
+    }
+    .width('100%')
+    .height('100%')
   }
 }

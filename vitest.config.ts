@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     include: ['commons/**/test/**/*.test.ts', 'features/**/test/**/*.test.ts'],
+    exclude: ['**/node_modules/**', '**/oh_modules/**', '**/build/**', '**/.hvigor/**'],
     environment: 'node',
     reporters: ['default'],
     coverage: {

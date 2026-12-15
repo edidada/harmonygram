@@ -12,7 +12,7 @@ const TAG: string = 'WsTransport';
 
 interface PendingFrame {
   readonly resolve: (frame: Uint8Array) => void;
-  readonly reject: (error: Error) => void;
+  readonly reject: (error: TransportError) => void;
 }
 
 /**
@@ -67,12 +67,19 @@ export class WsTransport implements FrameTransport {
       await this.connect();
     }
     const socket: webSocket.WebSocket = this.socket as webSocket.WebSocket;
-    return new Promise<Uint8Array>((resolve: (frame: Uint8Array) => void, reject: (error: Error) => void) => {
+    return new Promise<Uint8Array>((resolve: (frame: Uint8Array) => void, reject: (error: TransportError) => void) => {
       if (this.pending !== null) {
         reject(new TransportError('concurrent frame on a single-slot channel', false));
         return;
       }
-      this.pending = { resolve: resolve, reject: reject };
+      this.pending = {
+        resolve: (frame: Uint8Array): void => {
+          resolve(frame);
+        },
+        reject: (error: TransportError): void => {
+          reject(error);
+        }
+      };
       socket.send(payload.buffer as ArrayBuffer, (error: BusinessError) => {
         if (error) {
           const slot: PendingFrame | null = this.pending;
@@ -95,7 +102,7 @@ export class WsTransport implements FrameTransport {
     }
   }
 
-  private failPending(error: Error): void {
+  private failPending(error: TransportError): void {
     const slot: PendingFrame | null = this.pending;
     this.pending = null;
     if (slot !== null) {

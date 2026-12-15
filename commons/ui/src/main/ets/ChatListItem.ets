@@ -22,7 +22,7 @@ export struct ChatListItem {
 
   build() {
     Row({ space: Theme.spaceMd }) {
-      Avatar({ title: this.title, seed: this.seed, size: 48, online: this.online })
+      Avatar({ title: this.title, seed: this.seed, diameter: 48, online: this.online })
 
       Column({ space: Theme.spaceXs }) {
         Row({ space: Theme.spaceSm }) {
