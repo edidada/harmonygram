@@ -3,14 +3,16 @@ name: harmony-build-windows
 # 在 GitHub 托管的 windows-latest 上编译 HAP。
 #
 # 路线：windows-latest（Windows Server 2025 + WSL 3）里装一个 Ubuntu 发行版，
-# 然后直接跑官方的 Linux 版 Command Line Tools。实测 WSL 在该镜像里可以安装并
-# 运行（`uname -a` → Linux 6.18 x86_64），所以 Windows 侧不需要 Windows 那一半
-# SDK，也不需要自托管或任何私有工具链包：工具链来自华为云公开镜像，与
-# harmony-build.yml 完全同源、同版本、同 sha256。
+# 直接跑官方的 Linux 版 Command Line Tools。实测该镜像里 WSL 可以安装并运行
+# （`uname -a` → Linux 6.18 x86_64），所以 Windows 侧不需要 Windows 那一半 SDK，
+# 也不需要自托管或私有工具链包：工具链与 harmony-build.yml 同源、同版本、同 sha256。
 #
-# 不用 Windows 原生 SDK 的原因：SDK 里的 es2abc / restool / ark_disasm 是分平台
-# 的二进制，Windows 版只在 Windows 的 Command Line Tools 里，而那个包在官方页
+# 为什么不用 Windows 原生 SDK：SDK 里的 es2abc / restool / ark_disasm 是分平台
+# 二进制，Windows 版只在 Windows 的 Command Line Tools 里，而那个包在官方页
 # 后面（登录态 + 签名链接），CI 拿不到。
+#
+# 性能：zip 在 Windows 侧下载与缓存，解压到 WSL 的 ext4（/opt），不进 /mnt
+# （drvfs 9p 写入慢一个数量级，实测解压 + ohpm 会卡半小时以上）。
 
 on:
   workflow_dispatch:
@@ -57,9 +59,8 @@ env:
   CLT_VERSION: '5.0.5.310'
   CLT_URL: 'https://repo.huaweicloud.com/harmonyos/ohpm/5.0.5/commandline-tools-linux-x64-5.0.5.310.zip'
   CLT_SHA256: 'f5b4240807c24457294b6469c6d39c1c00b5d9e06c391852d633a5da7ff28c6d'
-  # 放在 workspace 里而不是 WSL 家目录：job 结束后发行版就没了，只有 workspace
-  # 上的文件能被 actions/cache 持久化。
-  CLT_ROOT: ${{ github.workspace }}\.harmony-clt-wsl
+  CLT_ZIP_WIN: ${{ github.workspace }}\.cache\clt-5.0.5.310.zip
+  CLT_ROOT_WSL: /opt/harmony-clt
 
 jobs:
   hap:
@@ -80,18 +81,31 @@ jobs:
           wsl -l -v
           wsl --distribution Ubuntu -- uname -a
 
-      - name: Restore Command Line Tools cache
-        id: clt-cache
+      - name: Restore Command Line Tools archive
+        id: zip-cache
         uses: actions/cache@v4
         with:
-          path: ${{ env.CLT_ROOT }}
-          key: harmony-clt-wsl-${{ env.CLT_VERSION }}
+          path: ${{ env.CLT_ZIP_WIN }}
+          key: harmony-clt-zip-${{ env.CLT_VERSION }}
 
-      - name: Build HAP inside WSL
+      - name: Download and verify archive
+        if: steps.zip-cache.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
-          # 不用 wslpath：它会把 Windows 路径里的反斜杠吞掉（D:\a\... -> D:aharmonygram...）。
-          # workspace 在 WSL 里固定是 /mnt/<盘符小写>/...，直接换算了事。
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path (Split-Path $env:CLT_ZIP_WIN -Parent) | Out-Null
+          Write-Host "downloading $env:CLT_URL"
+          Invoke-WebRequest -Uri $env:CLT_URL -OutFile $env:CLT_ZIP_WIN -MaximumRedirection 5
+          Write-Host "downloaded $([math]::Round((Get-Item $env:CLT_ZIP_WIN).Length/1MB,1)) MB"
+          $actual = (Get-FileHash -LiteralPath $env:CLT_ZIP_WIN -Algorithm SHA256).Hash.ToLower()
+          if ($actual -ne $env:CLT_SHA256.ToLower()) {
+            throw "sha256 mismatch: expected $env:CLT_SHA256, got $actual"
+          }
+          Write-Host 'checksum ok'
+
+      - name: Prepare toolchain inside WSL
+        shell: pwsh
+        run: |
           function ConvertTo-WslPath([string] $p) {
             $p = $p -replace '\\', '/'
             if ($p -match '^([A-Za-z]):/(.*)$') {
@@ -99,15 +113,38 @@ jobs:
             }
             return $p
           }
+          $zip = ConvertTo-WslPath $env:CLT_ZIP_WIN
           $script = ConvertTo-WslPath "$env:GITHUB_WORKSPACE/scripts/ci/build-hap-in-wsl.sh"
           $src = ConvertTo-WslPath "$env:GITHUB_WORKSPACE"
-          $clt = ConvertTo-WslPath "$env:CLT_ROOT"
-          Write-Host "script=$script"
-          Write-Host "src=$src"
-          Write-Host "clt=$clt"
-          wsl --distribution Ubuntu -- bash "$script" `
-            "$env:CLT_URL" "$env:CLT_SHA256" "$clt" "${{ inputs.build_mode || 'debug' }}" "$src"
-          if ($LASTEXITCODE -ne 0) { throw "build failed with $LASTEXITCODE" }
+          wsl --distribution Ubuntu -- bash -c "command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq unzip)"
+          wsl --distribution Ubuntu -- bash "$script" toolchain "$zip" "$env:CLT_ROOT_WSL" "$src"
+          if ($LASTEXITCODE -ne 0) { throw "toolchain stage failed with $LASTEXITCODE" }
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          function ConvertTo-WslPath([string] $p) {
+            $p = $p -replace '\\', '/'
+            if ($p -match '^([A-Za-z]):/(.*)$') { return '/mnt/' + $Matches[1].ToLower() + '/' + $Matches[2] }
+            return $p
+          }
+          $script = ConvertTo-WslPath "$env:GITHUB_WORKSPACE/scripts/ci/build-hap-in-wsl.sh"
+          $src = ConvertTo-WslPath "$env:GITHUB_WORKSPACE"
+          wsl --distribution Ubuntu -- bash "$script" deps "" "$env:CLT_ROOT_WSL" "$src"
+          if ($LASTEXITCODE -ne 0) { throw "deps stage failed with $LASTEXITCODE" }
+
+      - name: Build HAP
+        shell: pwsh
+        run: |
+          function ConvertTo-WslPath([string] $p) {
+            $p = $p -replace '\\', '/'
+            if ($p -match '^([A-Za-z]):/(.*)$') { return '/mnt/' + $Matches[1].ToLower() + '/' + $Matches[2] }
+            return $p
+          }
+          $script = ConvertTo-WslPath "$env:GITHUB_WORKSPACE/scripts/ci/build-hap-in-wsl.sh"
+          $src = ConvertTo-WslPath "$env:GITHUB_WORKSPACE"
+          wsl --distribution Ubuntu -- bash "$script" build "" "$env:CLT_ROOT_WSL" "$src" "${{ inputs.build_mode || 'debug' }}"
+          if ($LASTEXITCODE -ne 0) { throw "build stage failed with $LASTEXITCODE" }
 
       - name: Upload HAP
         uses: actions/upload-artifact@v4
