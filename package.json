@@ -21,10 +21,10 @@
     "vectors:check": "npm run vectors && git diff --exit-code spec/hgtp1-vectors.json || (echo \"spec/hgtp1-vectors.json is stale — run npm run vectors and commit it\" && exit 1)"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "@vitest/coverage-v8": "^2.1.8",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "tsx": "^4.23.16",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
