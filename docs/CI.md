@@ -1,50 +1,35 @@
-# CI 与自托管构建
+# CI 与 HAP 构建
 
-## 为什么鸿蒙构建不能跑在 GitHub 托管 runner 上
-
-`hvigorw assembleHap` 依赖 DevEco Studio 提供的 HarmonyOS SDK（`ohos-sdk`、`hvigor`、`ohpm`、`hdc`）。该 SDK 需要接受华为的许可协议并登录账号下载，没有可公开分发的免登录镜像，因此无法在 `ubuntu-latest` 上安装。
-
-本仓库的处理方式是**分层**，而不是假装能编译：
+`hvigorw assembleHap` 需要成套的 HarmonyOS 工具链（`hvigorw`、`ohpm`、node、`sdk/`）。这条流水线**在 GitHub 托管 runner 上真实跑编译**，不再依赖自托管机器。
 
 | 层 | 跑在哪 | 覆盖什么 |
 | --- | --- | --- |
-| L1 静态门禁 | GitHub 托管 runner | 模块清单/依赖环/资源引用、ArkTS 规则、Conventional Commits |
-| L2 逻辑单测 | GitHub 托管 runner（Node 20 与 22） | 协议内核、传输策略、三个 ViewModel，覆盖率阈值强制 |
-| L3 真机/模拟器构建 | 自托管 runner（label `harmonyos`） | `assembleHap`、HAP 产物、`ohosTest` 仪器测试 |
+| L1 静态门禁 | `ubuntu-latest` | 模块清单/依赖边、资源引用、ArkTS 规则、Conventional Commits |
+| L2 逻辑单测 | `ubuntu-latest`（Node 20 / 22） | 协议内核、传输策略、三个 ViewModel，覆盖率阈值强制 |
+| L3 HAP 编译 | `ubuntu-latest` | `ohpm install --all` → `hvigorw assembleHap` → HAP artifact |
 
-L3 在仓库变量 `HARMONY_SDK_READY` 为 `true` 之前会**显式跳过**并输出 GitHub notice。跳过不等于通过：需要产物的地方（`release.yml`）会退化为"只发布源码"，并在 release 说明里写清楚。
+三层都是真的在跑，没有"跳过算通过"的分支。
 
-## 配置自托管 runner
+## 工具链从哪来
 
-1. 准备一台 Linux x64 机器（建议 8 核 / 16 GB，磁盘 ≥ 60 GB）。
-2. 安装 DevEco Studio 命令行工具（Command Line Tools），解压后确保 `hvigorw`、`ohpm`、`hdc` 在 `PATH` 内。
-3. 导出环境变量（runner 以服务方式启动时写进 systemd unit 的 `Environment=`）：
+- `https://developer.huawei.com/consumer/cn/download/` 是登录墙后面的 SPA：真实安装包链接带短期签名票据，`curl` 拿不到，CI 里不可用。
+- 官方 Command Line Tools 走华为云公开镜像即可，无需账号、无需协议确认：
+  `https://repo.huaweicloud.com/harmonyos/ohpm/<ver>/commandline-tools-linux-x64-<ver>.zip`
 
-```bash
-export DEVECO_SDK_HOME=/opt/deveco/sdk
-export HOS_SDK_HOME=$DEVECO_SDK_HOME
-export PATH=$DEVECO_SDK_HOME/toolchains:$PATH
-```
+`harmony-build.yml` 固定 `CLT_VERSION: 5.0.5.310`，配合同目录的 `.sha256` 做完整性校验，解压后自动定位 `bin/hvigorw`、`bin/ohpm`、`tool/node/bin/node`、`sdk/` 并写进 `DEVECO_SDK_HOME` 与 `PATH`。该版本自带 HarmonyOS 5.0.1 SDK（apiVersion 13），约 3 GB，走 `actions/cache` 之后冷启动约 30 秒。
 
-4. 注册 runner，标签固定为 `self-hosted,linux,x64,harmonyos`：
+镜像里没有 26.0.1 的 CLT（只有 5.0.2 / 5.0.3 / 5.0.5 / 5.1.0），所以本地 DevEco Studio 26 与 CI 的 SDK 版本不同。只要不写死 `compileSdkVersion`，两边都能编：hvigor 用各自内置的 SDK，`compatibleSdkVersion` 只决定产物的 `minAPIVersion`。
 
-```bash
-./config.sh --url https://github.com/<owner>/<repo> --token <token> --labels self-hosted,linux,x64,harmonyos
-sudo ./svc.sh install && sudo ./svc.sh start
-```
+## 编译对工程结构的硬要求
 
-5. 在仓库 Settings → Variables 中设置：
+这几条是 ArkTS 编译器特有的，Node 侧单测永远发现不了，只有真的编译一次才会暴露：
 
-| 变量 | 值 | 作用 |
-| --- | --- | --- |
-| `HARMONY_SDK_READY` | `true` | 打开 `assembleHap` job |
-| `HARMONY_DEVICE_READY` | `true` | 打开 `ohosTest` job（需连接真机或模拟器） |
+1. `AppScope/app.json5` 必须存在（bundleName、版本、icon、label）。缺了它 hvigor 5 会抛 `Cannot read properties of undefined (reading 'app')`，错误信息和真实原因完全对不上。
+2. `.ts` 文件不能 import 以 `.ets` 为入口的包。所以 `@harmonygram/core` 的 `main` 指向 `index.ts`——同一份 barrel 供 ArkTS 与 Node 两边用，不会漂移。
+3. 自定义组件的属性名不能和 `CustomComponent` 的内置 attribute 撞名（`size`、`width` 之类），否则报 not assignable。
+4. `@Entry` 组件的 `build()` 只能有一个根节点，且必须是容器组件；直接以 HAR 里的自定义组件作根不合法。
 
-签名证书通过 runner 上的 `~/.ohos/config` 预置，**不要**把 `p12`/`p7b` 提交进仓库（`.gitignore` 已屏蔽）。
-
-## 本地等价校验
-
-提交前跑一遍 CI 的 L1 + L2 等价集：
+## 本机等价校验
 
 ```bash
 npm ci
@@ -52,12 +37,19 @@ npm run verify     # typecheck + lint（规则 + 清单）+ test
 npm run coverage   # 覆盖率阈值
 ```
 
-两个门禁脚本是零依赖的 Node ESM 文件，改完 `module.json5` / `build-profile.json5` 可以直接单独跑：
+本机要出 HAP（可选，需要 DevEco Studio 或 Command Line Tools）：
 
-```bash
-node scripts/check-module-config.mjs
-node scripts/check-arkts-rules.mjs
+```powershell
+$env:DEVECO_SDK_HOME = "D:\Program Files\Huawei\DevEco Studio\sdk"
+& "D:\Program Files\Huawei\DevEco Studio\tools\ohpm\bin\ohpm.bat" install --all
+& "D:\Program Files\Huawei\DevEco Studio\tools\hvigor\bin\hvigorw.bat" assembleHap --mode module -p product=default -p buildMode=debug --no-daemon
 ```
+
+产物在 `app/build/default/outputs/default/app-default-unsigned.hap`。
+
+## 签名
+
+CI 产出的是 **unsigned HAP**，可以装机调试，不能走 AGC 上架。要签名得准备 AGC 的 `.p12` / `.cer` / `.p7b`、keystore 密码与 alias，通过仓库 Secrets 注入并在 `build-profile.json5` 的 `signingConfigs` 里引用——这些材料**不要**提交进仓库（`.gitignore` 已屏蔽 `*.p12` / `*.p7b` / `*.cer` / `*.jks`）。
 
 ## 失败排查
 
@@ -67,4 +59,6 @@ node scripts/check-arkts-rules.mjs
 | `dependency alias @harmonygram/ui resolves to @harmonygram/theme` | `oh-package.json5` 的 name 与依赖别名不一致 | 统一包名 |
 | `cycle detected` | HAR 之间互相依赖 | 抽出共享部分到 `commons/core` |
 | `core-purity` | `commons/core` 里 import 了 `@ohos.*` | 把平台能力下沉到 `commons/network`/`database`/`crypto`，用接口注入 |
-| `HAP build skipped` notice | 未设置 `HARMONY_SDK_READY` | 见上文 runner 配置 |
+| `Cannot read properties of undefined (reading 'app')` | 缺 `AppScope/app.json5` | 补 app 级清单与 `$media:app_icon` / `$string:app_name` |
+| `Importing ArkTS files in JS and TS files is forbidden` | `.ts` 引用了 `.ets` 入口 | 把包入口改成 `.ts`，或把消费方改成 `.ets` |
+| `Structural typing is not supported` | 跨 `.ts`/`.ets` 边界把自定义错误类当 `Error` 传 | 形参直接用该错误类型，别退化成 `Error` |

@@ -70,11 +70,11 @@ Demo 构建使用离线回声通道（`EchoSendChannel`），登录时输入任�
 | Workflow | 触发 | 内容 | 需要鸿蒙 SDK |
 | --- | --- | --- | --- |
 | `ci.yml` | PR / push main | 模块清单门禁、ArkTS 规则门禁、Node 20+22 双版本单测与覆盖率、Conventional Commits 校验 | 否 |
-| `harmony-build.yml` | PR（改动代码）/ tag | 预检 → `hvigorw assembleHap` → HAP 产物 → 设备端 `ohosTest` | **是**（自托管 runner） |
-| `release.yml` | `v*.*.*` tag | 版本一致性校验、构建、发布 GitHub Release 并附带 HAP | **是**（缺 SDK 时只发布源码） |
+| `harmony-build.yml` | PR（改动代码）/ push main / 手动 | 下载公开镜像的 Command Line Tools → `ohpm install` → `hvigorw assembleHap` → HAP artifact | 否（托管 runner 自取工具链） |
+| `release.yml` | `v*.*.*` tag | 版本一致性校验、构建、发布 GitHub Release 并附带 HAP | 否（缺 SDK 时只发布源码） |
 | `codeql.yml` | PR / 每周 | JavaScript/TypeScript 静态安全分析 | 否 |
 
-鸿蒙编译器（hvigor + DevEco SDK）无法安装到 GitHub 托管 runner 上，所以 `assembleHap` 跑在带 `harmonyos` 标签的自托管 runner 上。在仓库变量 `HARMONY_SDK_READY` 为 `true` 之前，该 job 会**显式跳过并输出 notice**，另外三个 job 照常真跑——流水线不会把"没编译"伪装成绿色。接入方法见 [docs/CI.md](docs/CI.md)。
+鸿蒙工具链本身可以从华为云公开镜像拉到托管 runner 上（`repo.huaweicloud.com/harmonyos/ohpm/`），所以 `assembleHap` 就在 `ubuntu-latest` 上真跑，产物是 `harmonygram-hap` artifact。首次编译才暴露的那些 ArkTS 硬约束（缺 `AppScope`、`.ts` 不能引 `.ets` 入口等）记在 [docs/CI.md](docs/CI.md)。
 
 ## 质量门槛
 
@@ -85,7 +85,7 @@ Demo 构建使用离线回声通道（`EchoSendChannel`），登录时输入任�
 
 ## 文档
 
-- [架构说明](docs/ARCHITECTURE.md) · [协议 HGTP/1](docs/PROTOCOL.md) · [CI 与自托管 runner](docs/CI.md) · [路线图](docs/ROADMAP.md)
+- [架构说明](docs/ARCHITECTURE.md) · [协议 HGTP/1](docs/PROTOCOL.md) · [CI 与 HAP 构建](docs/CI.md) · [路线图](docs/ROADMAP.md)
 - [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [变更日志](CHANGELOG.md)
 
 ## 许可证
