@@ -10,7 +10,7 @@ name: ios
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: ["feat/ios-client"]
     paths:
       - "ios/**"
       - "spec/**"
