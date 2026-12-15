@@ -59,7 +59,7 @@ concurrency:
 env:
   CLT_VERSION: '5.0.5.310'
   CLT_URL: 'https://repo.huaweicloud.com/harmonyos/ohpm/5.0.5/commandline-tools-linux-x64-5.0.5.310.zip'
-  CLT_SHA256: '102539842248087c2457294b6469c6d39c1c00b5d9e06c391852d633a5da7ff28c6d'
+  CLT_SHA256: 'f5b4240807c24457294b6469c6d39c1c00b5d9e06c391852d633a5da7ff28c6d'
   CLT_ROOT: ${{ github.workspace }}/.harmony-clt
 
 jobs:
