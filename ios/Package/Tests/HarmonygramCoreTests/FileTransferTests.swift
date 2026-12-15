@@ -115,15 +115,15 @@ final class FileTransferTests: XCTestCase {
     func testUploadSendsChunksAndReportsMonotonicProgress() async throws {
         let bytes = payload(10)
         let transport = FakeTransport(store: [UInt8](repeating: 0, count: 10))
-        var progress: [Int] = []
+        let recorder = ProgressRecorder()
         let result = try await FileUploader(transport: transport, options: TransferOptions(chunkBytes: 4))
-            .upload(MemoryFile(bytes), mime: "application/octet-stream") { progress.append($0.transferred) }
+            .upload(MemoryFile(bytes), mime: "application/octet-stream") { recorder.record($0) }
 
         XCTAssertEqual(result.fileId, 7)
         XCTAssertEqual(result.size, 10)
         XCTAssertEqual(result.sha256Hex, sha256Hex(bytes))
         XCTAssertEqual(transport.chunks.map { $0.offset }, [0, 4, 8])
-        XCTAssertEqual(progress, [4, 8, 10])
+        XCTAssertEqual(recorder.transferred, [4, 8, 10])
         XCTAssertEqual(transport.store, bytes)
         XCTAssertEqual(transport.allocated.first?.mime, "application/octet-stream")
         XCTAssertEqual(transport.allocated.first?.sha256Hex, sha256Hex(bytes))
@@ -183,15 +183,15 @@ final class FileTransferTests: XCTestCase {
         let bytes = payload(300)
         let transport = FakeTransport(store: bytes)
         let sink = MemoryFile([UInt8](repeating: 0, count: bytes.count))
-        var progress: [Int] = []
+        let recorder = ProgressRecorder()
 
         try await FileDownloader(transport: transport, options: TransferOptions(chunkBytes: 128))
             .download(fileId: 7, size: bytes.count, into: sink, expectedSha256Hex: sha256Hex(bytes)) {
-                progress.append($0.transferred)
+                recorder.record($0)
             }
 
         XCTAssertEqual(sink.bytes, bytes)
-        XCTAssertEqual(progress, [128, 256, 300])
+        XCTAssertEqual(recorder.transferred, [128, 256, 300])
     }
 
     func testDownloadRejectsADigestMismatch() async {
@@ -252,6 +252,17 @@ final class FileTransferTests: XCTestCase {
         XCTAssertEqual(backoffMs(attempt: 2), 500)
         XCTAssertEqual(backoffMs(attempt: 3), 1000)
         XCTAssertEqual(backoffMs(attempt: 10), 8000)
+    }
+}
+
+/// Collects progress callbacks. A class rather than a captured `var`: the
+/// callback is `@Sendable`, and mutating a captured variable from it does not
+/// compile under strict concurrency.
+final class ProgressRecorder: @unchecked Sendable {
+    private(set) var transferred: [Int] = []
+
+    func record(_ progress: TransferProgress) {
+        transferred.append(progress.transferred)
     }
 }
 
