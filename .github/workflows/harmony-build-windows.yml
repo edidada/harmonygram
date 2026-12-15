@@ -90,9 +90,18 @@ jobs:
       - name: Build HAP inside WSL
         shell: pwsh
         run: |
-          $script = (& wsl -- wslpath -a "$env:GITHUB_WORKSPACE/scripts/ci/build-hap-in-wsl.sh").Trim()
-          $src = (& wsl -- wslpath -a "$env:GITHUB_WORKSPACE").Trim()
-          $clt = (& wsl -- wslpath -a "$env:CLT_ROOT").Trim()
+          # 不用 wslpath：它会把 Windows 路径里的反斜杠吞掉（D:\a\... -> D:aharmonygram...）。
+          # workspace 在 WSL 里固定是 /mnt/<盘符小写>/...，直接换算了事。
+          function ConvertTo-WslPath([string] $p) {
+            $p = $p -replace '\\', '/'
+            if ($p -match '^([A-Za-z]):/(.*)$') {
+              return '/mnt/' + $Matches[1].ToLower() + '/' + $Matches[2]
+            }
+            return $p
+          }
+          $script = ConvertTo-WslPath "$env:GITHUB_WORKSPACE/scripts/ci/build-hap-in-wsl.sh"
+          $src = ConvertTo-WslPath "$env:GITHUB_WORKSPACE"
+          $clt = ConvertTo-WslPath "$env:CLT_ROOT"
           Write-Host "script=$script"
           Write-Host "src=$src"
           Write-Host "clt=$clt"
