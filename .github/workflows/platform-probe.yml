@@ -1,8 +1,13 @@
 name: platform-probe
 
-# 一次性探测：windows-latest 上 WSL 是否可用（能不能跑 Linux 的 ELF 二进制）、
-# macos-latest 的架构与工具。结论写进 docs/CI.md 后再决定 win/mac 的构建路线。
+# 探测 hosted runner 的能力边界，结论写进 docs/CI.md 后再决定 win/mac 的构建路线。
 # 只在手动触发时运行，不参与 push/PR。
+#
+# 已确认（2026-12-15）：
+#   windows-latest = Windows Server 2025，wsl -l -v 报 "no installed distributions"
+#   macos-latest   = macOS arm64，xcodebuild 可用；xcodegen 需自行 brew install
+#   macOS 矩阵位在 main 上能正常调度（2026-12-15 的 ci run 全绿），
+#   dependabot 连续 push 时才会因 cancel-in-progress 把排队的 macOS job 取消
 
 on:
   workflow_dispatch:
@@ -11,33 +16,31 @@ permissions:
   contents: read
 
 jobs:
-  windows-wsl:
-    name: windows-latest / WSL
+  windows-wsl-install:
+    name: windows-latest / 尝试装 WSL 发行版
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    continue-on-error: true
     steps:
-      - name: WSL status
+      - name: Before
         shell: pwsh
         run: |
-          wsl --status
+          wsl -l -v
+          wsl --version
+
+      - name: Try installing Ubuntu (no launch)
+        shell: pwsh
+        run: |
+          wsl --install --no-launch --distribution Ubuntu --quiet
+          wsl --set-default-version 2
           wsl -l -v
 
-      - name: WSL kernel and distro
+      - name: Can it run ELF now
         shell: pwsh
         run: |
-          wsl -- uname -a
-          wsl -- cat /etc/os-release
-
-      - name: Can it run ELF and node
-        shell: pwsh
-        run: |
-          wsl -- bash -lc 'echo hello-from-wsl; which curl unzip node || true; getconf LONG_BIT'
-
-      - name: Does WSL see the workspace
-        shell: pwsh
-        run: |
-          wsl -- wslpath -a "$env:GITHUB_WORKSPACE"
-          wsl -- ls /mnt
+          wsl --distribution Ubuntu -- uname -a
+          wsl --distribution Ubuntu -- bash -lc 'echo hello-from-wsl; getconf LONG_BIT'
+          wsl --distribution Ubuntu -- wslpath -a "$env:GITHUB_WORKSPACE"
 
   macos-arch:
     name: macos-latest / arch
@@ -45,4 +48,4 @@ jobs:
     timeout-minutes: 10
     steps:
       - run: uname -a; sw_vers; xcodebuild -version | head -2
-      - run: which swift xcodegen node npm zip ditto curl
+      - run: which swift node npm zip ditto curl xcodegen || true
