@@ -64,4 +64,65 @@ msg_id = (unix_seconds << 32) | (counter * 4)
 
 - 传输层使用 TLS（`https` / `wss`）。
 - 本地记录加密用 HUKS 托管的 AES-256-GCM，密钥不出 TEE；`nonce || ciphertext || tag` 结构见 `commons/crypto`。
-- 端到端加密（私聊双棘轮、群聊 Sender Keys）尚未实现，方案评审见 `docs/adr/`。
+
+## 媒体描述符
+
+消息可以不携带正文而携带一个附件描述符。编码顺序固定（`u8 kind | u8 flags | u32 fileId | u32 size | string mime | 可选字段`），flags 的第 0/1/2 位分别表示存在尺寸、时长、缩略图：
+
+```
+kind      1=照片 2=文件 3=语音 4=视频（只增不改，未知值直接拒绝）
+flags     bit0 尺寸(宽+高)  bit1 时长(ms)  bit2 缩略图 fileId
+mime      1..128 字节，空串或超长都是协议错误
+```
+
+不可协商的规则：
+
+1. **未知 kind 或未知 flag 位一律抛错**，不猜、不忽略。老客户端遇到新类型应当明确显示"需要升级"，而不是把语音渲染成空白。
+2. 宽高必须成对出现且为正数；只给一半属于编码错误。
+3. 正文仍然填一行预览（`[照片]` / `[文件] application/pdf`），让会话列表、搜索和读屏在没有解码媒体时也能工作。
+
+字节向量见 `spec/hgtp1-vectors.json` 的 `media` 段，两端逐字节对拍。
+
+## 联系人搜索
+
+评分是纯函数，两端必须给出同一顺序（否则用户换设备会看到列表跳动）。查询归一化固定五步：NFD → 去掉 U+0300..U+036F → 小写 → trim → 折叠空白。
+
+| 命中方式 | 分数 |
+| --- | --- |
+| 姓名完全相等 | 120 |
+| @用户名完全相等 | 115 |
+| 姓名前缀 | 110 |
+| 词首前缀 | 100 |
+| 用户名前缀 | 95 |
+| 姓名子串 | 80 |
+| 用户名子串 | 75 |
+| 姓名首字母（CJK 取首字） | 70 |
+| 号码包含（≥3 位） | 60 |
+| 模糊子序列 | 50 |
+
+排序：分数降序 → 归一化姓名升序 → userId 升序。末尾两个兜底键不是装饰：缺了它们，同分联系人在连续按键之间会互换位置。
+
+## Secret chats
+
+已实现的是**对称链棘轮**，即 Signal Double Ratchet 的对称半边：
+
+```
+root   = HKDF-SHA256(X25519 共享密钥, salt, "hgtp1-secret-root-v1")
+i2r    = HKDF-SHA256(root, salt, "hgtp1-secret-i2r-v1")
+r2i    = HKDF-SHA256(root, salt, "hgtp1-secret-r2i-v1")
+MK     = HMAC-SHA256(CK, 0x01)      CK' = HMAC-SHA256(CK, 0x02)
+nonce  = sessionId(LE4) || counter(LE4) || 0^4
+AAD    = version(u8) || sessionId(LE4) || counter(LE4)
+帧体   = AES-256-GCM(MK, nonce, plaintext, AAD)
+```
+
+`salt` 由双方公钥按规范顺序哈希得到，绑定握手；不绑定的话，一侧的 DH 输出可以被反射回另一侧的方向。
+
+诚实范围（写进代码注释也写在这里）：
+
+- **没有 DH ratchet**，所以没有 post-compromise security：长期密钥泄露后，攻击者可以解后续消息。
+- skipped key 只在内存里，进程重启即失，需要调用方持久化。
+- **没有经过审计**，不要用于真实敏感通信。
+- 握手（X25519 + 指纹核对）在密钥交换层完成，客户端不会为"对端不在场"的会话伪造一个绿锁；离线演示模式的会话在 UI 上明确标注"未与对端协商"。
+
+拒绝条件：重放（counter 已过窗口）、超前超过 `MAX_SKIP=2000`、跨 sessionId、GCM tag 校验失败。每次解密失败都会把原因暴露给调用方并记在会话状态里，而不是静默丢包。

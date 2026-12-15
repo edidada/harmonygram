@@ -17,11 +17,14 @@
 
 | 能力 | 状态 |
 | --- | --- |
-| 多模块工程（1 entry + 8 HAR） | 已完成 |
-| HGTP/1 协议内核：msg_id、二进制编解码、pts/seq 对账 | 已完成，97 个单测覆盖 |
-| 聊天列表 / 会话 / 登录 ArkUI 页面 | 已完成（离线示例数据，可直接跑起来） |
-| 本地持久化（relationalStore + 迁移框架）、HUKS 加密 | 接口与实现已就位，随同步层一起接 |
-| 服务端、真实网络会话、媒体、端到端加密 | 未实现，见 [docs/ROADMAP.md](docs/ROADMAP.md) |
+| 多模块工程（1 entry + 9 HAR） | 已完成 |
+| HGTP/1 协议内核：msg_id、二进制编解码、pts/seq 对账 | 已完成，15 个测试文件覆盖，行覆盖 93.9% |
+| 聊天列表 / 会话 / 登录 / 联系人 ArkUI 页面 | 已完成（离线示例数据，可直接跑起来） |
+| 媒体消息（照片/视频/语音/文件描述符 + 气泡渲染 + 选择器） | 已完成；缩略图与真实上传待文件服务 |
+| 联系人搜索（跨端一致的评分排序 + 分节浏览） | 已完成，ArkTS 与 Swift 共用同一套规则与向量 |
+| E2E secret chat（链式棘轮 + AES-256-GCM + 乱序容忍） | 已完成密码学与 UI 开关；**无 DH ratchet、未审计**，握手待密钥交换层 |
+| 本地持久化（relationalStore + v2 媒体列迁移）、HUKS 加密 | 接口与实现已就位，随同步层一起接 |
+| 服务端、真实网络会话 | 未实现，见 [docs/ROADMAP.md](docs/ROADMAP.md) |
 
 ## iOS 客户端
 
@@ -42,12 +45,13 @@ cd ios && brew install xcodegen && xcodegen generate --spec project.yml
 app (entry HAP)          能力入口、页面路由、Composition Root
 ├── features/auth        手机号登录与验证码状态机
 ├── features/chatlist    会话列表投影（搜索、置顶、未读）
-├── features/chat        会话内消息、乐观发送与失败重试
+├── features/chat        会话内消息、附件、乐观发送与失败重试、secret chat 状态
+├── features/contacts    联系人与 @用户名搜索（评分排序 + 字母分节 + 多选）
 └── commons
-    ├── core             纯 TS：HGTP 编解码 / msg_id / pts 对账 / 会话 reducer（零 @ohos 依赖）
+    ├── core             纯 TS：HGTP 编解码 / msg_id / pts 对账 / 会话 reducer / 媒体描述符 / 联系人评分 / 链式棘轮（零 @ohos 依赖）
     ├── network          HTTP + WebSocket 传输、RPC 关联、指数退避重试
     ├── database         relationalStore 表结构、迁移、消息 DAO
-    ├── crypto           HUKS 托管的 AES-256-GCM 记录加密
+    ├── crypto           HUKS 托管的 AES-256-GCM 记录加密、cryptoFramework 棘轮原语、X25519
     └── ui               设计令牌与复用组件（Avatar / MessageBubble / ChatListItem）
 ```
 

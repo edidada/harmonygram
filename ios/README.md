@@ -66,8 +66,23 @@ anything else.
 ## Status
 
 `App/` is a working skeleton: login, chat list, conversation, send, unread badge,
-edit/delete rendering. Media, contacts search, and E2E secret chats are on the
-roadmap, not implemented.
+edit/delete rendering, media bubbles with a photo/file picker, a contacts tab
+with the shared ranking, and a secret-chat toggle with a fingerprint strip.
+
+What is real and what is not:
+
+- Media: descriptor codec, persistence-friendly model and bubble rendering are
+  real and vector-checked. There is **no upload/download** — the picker builds a
+  local descriptor and the bubble shows a placeholder plus `1280×720 · 210 KB`,
+  because there is no file service yet.
+- Contacts: `searchContacts` is the same algorithm as the ArkTS side and is
+  vector-checked; the directory itself is sample data until the server exists.
+- Secret chats: the chain ratchet is real (per-message keys, out-of-order
+  tolerance, replay rejection) and shared with the ArkTS implementation. The
+  session started from the UI is **labelled as a local demo**: both chain keys
+  come from one locally generated secret, so there is no peer and no
+  authentication. There is no DH ratchet and no audit. See `docs/PROTOCOL.md`
+  § Secret chats.
 
 ## CI reality
 
@@ -75,9 +90,11 @@ This account has no macOS runner capacity (`macos-14` is rejected outright,
 `macos-13/15` never get scheduled — see `runner-probe.yml`). So the workflow does
 what it actually can:
 
-- `swift build` + `swift test` inside `swift:5.9-jammy` on `ubuntu-latest` — 52
-  XCTest cases including the wire-vector conformance suite, with LLVM coverage.
-  This works because `HarmonygramCore` and `HarmonygramAPI` import Foundation only.
+- `swift build` + `swift test` inside `swift:5.9-jammy` on `ubuntu-latest` — the
+  full XCTest suite including the wire-vector conformance suite, with LLVM
+  coverage. This works because `HarmonygramCore` and `HarmonygramAPI` import
+  Foundation only; AES-GCM and HKDF come from `swift-crypto`, which resolves
+  inside the container.
 - `swiftc -parse ios/App/*.swift` — syntax gate. Type-checking the SwiftUI layer
   needs the macOS SDK.
 - XcodeGen + `xcodebuild` for the simulator lives behind a manual

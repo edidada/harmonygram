@@ -52,6 +52,8 @@ npm run verify     # typecheck + lint（规则 + 清单）+ test
 npm run coverage   # 覆盖率阈值
 ```
 
+`ci.yml` 在 `main` 与 `feat/**` 的 push 上都跑，加上所有 PR。特性分支上的改动必须在引入它的分支上被验证过，而不是等合并到 `main` 才第一次见到红灯。
+
 两个门禁脚本是零依赖的 Node ESM 文件，改完 `module.json5` / `build-profile.json5` 可以直接单独跑：
 
 ```bash

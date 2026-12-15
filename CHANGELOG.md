@@ -6,15 +6,24 @@
 
 ### Added
 
-- iOS 客户端（`ios/`）：Swift 包 `HarmonygramCore` / `HarmonygramAPI` + SwiftUI `App/`，模块切分对标 Telegram-iOS。
-  - `HarmonygramCore`：HGTP/1 编解码、`msg_id` 生成（时钟回拨保护、时差学习）、`PtsTracker`（pts/seq/qts 对账）、不可变会话 reducer、日志。
-  - `HarmonygramAPI`：帧封装、`URLSession` 二进制载体、指数退避 + 抖动重试、一元 RPC。
-  - `App/`：登录、会话列表、会话页、消息气泡，含离线演示数据源。
-- `spec/hgtp1-vectors.json`：由 ArkTS 实现生成的跨语言线格式向量，Swift 测试逐字节校验（`npm run vectors` / `npm run vectors:check`）。
-- `.github/workflows/ios.yml`：Swift 单测 + 向量一致性在 `ubuntu-latest` 的 `swift:5.9-jammy` 容器里真跑（52 个 XCTest），SwiftUI 层做 `swiftc -parse` 语法门禁，XcodeGen + 模拟器构建放在手动 `workflow_dispatch` 输入后（本账号无 macOS runner）。
+- 媒体消息（两岸同时实现）：
+  - `MessageMedia` 描述符编解码（`kind/flags/fileId/size/mime` + 可选尺寸、时长、缩略图），非法 kind、非法 flag 位、半对尺寸一律抛 `ProtocolError`；
+  - ArkTS：`ChatViewModel.sendMedia`、`MessageBubble` 媒体块（宽图 168×126 占位 + `1280×720 · 210 KB` 式副标题）、`MessageComposer` 附件入口、`MediaPicker`（photoAccessHelper / DocumentPicker）、`AttachmentController`（mime 推断、kind 分类、2 GB 上限，纯 TS 可单测）；
+  - 数据库 schema v2：`media_*` 八列 + 迁移，行里读不出描述符时降级成纯文本而不是让整页崩掉；
+  - Swift：`Media.swift`、气泡媒体块、`PhotosPicker` / `fileImporter` 入口。
+- 联系人搜索：`normalizeSearchText` 五步归一化 + 十级评分（120/115/110/100/95/80/75/70/60/50）+ 分数→姓名→userId 三级排序；新增 `features/contacts` HAR（`ContactsViewModel` 搜索/分节/多选、`ContactsPage` ArkUI 页），Swift 侧 `ContactsView` 与同一套规则。
+- E2E secret chat：`ChainRatchet.ts` / `SecretChat.swift` 对称链棘轮（HKDF 派生 root 与双向链、`MK=HMAC(CK,0x01)`、`CK'=HMAC(CK,0x02)`、AAD 绑定 version/session/counter、`MAX_SKIP=2000` 乱序窗口、重放与跨会话拒绝）；`SecretChatViewModel` + `SecretBanner` 锁条与指纹；`commons/crypto` 增加 cryptoFramework 同步原语与 X25519 助手。文档明确写了"无 DH ratchet、无 post-compromise security、未审计"，App 内会话标注为本地演示。
+- `spec/hgtp1-vectors.json` 增加 `media` / `contacts` / `secret` 三段（含 RFC 7748 §6.1 的 X25519 KAT），node 侧用 `node:crypto`、Swift 侧用 swift-crypto 逐字节对拍。
+- `.github/workflows/ci.yml` 的 push 触发加上 `feat/**`：ArkTS 侧必须在引入它的分支上被验证，而不是等合并。
+
+### Changed
+
+- `ios/Package/Package.swift` 引入 `swift-crypto`（3.x），`swift:5.9-jammy` 容器内可解析；不引入就只能自己写 AES-GCM。
+- `MessageBubble` / `MessageBubbleView` 在没有媒体时不渲染媒体块，媒体消息不再把 `[照片]` 预览重复打印一遍。
 
 ### Planned
 
+- 真正的 secret chat 握手（X25519 交换 + 指纹核对）与 skipped key 持久化（见 docs/ROADMAP.md 0.5）
 - `SyncWorker`：WebSocket 长连接、心跳与空洞自愈（见 docs/ROADMAP.md 0.2）
 
 ## [0.1.0] - 2026-12-15
