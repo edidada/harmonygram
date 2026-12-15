@@ -38,7 +38,7 @@ cd ios && brew install xcodegen && xcodegen generate --spec project.yml
 
 两端共用 `spec/hgtp1-vectors.json`：由 ArkTS 实现生成，Swift 侧 `VectorConformanceTests` 逐字节复现。任一侧改了编码格式，另一侧的测试就会红。详见 [ios/README.md](ios/README.md)。
 
-本账号没有 macOS runner（`macos-14` 直接被拒、`macos-13/15` 排队不调度），所以 `ios.yml` 的 Swift 单测跑在 `swift:5.9-jammy` 容器里——`HarmonygramCore`/`HarmonygramAPI` 只依赖 Foundation，这是设计约束不是巧合；SwiftUI 层只做 `swiftc -parse` 语法门禁，模拟器构建放在手动 `workflow_dispatch` 输入后面，缺 runner 时显示 skipped 而不是绿。细节见 [docs/CI.md](docs/CI.md)。
+`ios.yml` 的 Swift 单测同时在 `ubuntu-latest` 的 `swift:5.9-jammy` 容器和 `macos-latest` 上运行——`HarmonygramCore`/`HarmonygramAPI` 只依赖 Foundation，这是设计约束不是巧合；SwiftUI 应用的 XcodeGen 生成与模拟器 `xcodebuild` 也在 `macos-latest` 上自动执行。细节见 [docs/CI.md](docs/CI.md)。
 
 ## 架构总览
 
@@ -87,12 +87,13 @@ Demo 构建使用离线回声通道（`EchoSendChannel`），登录时输入任�
 
 | Workflow | 触发 | 内容 | 需要鸿蒙 SDK |
 | --- | --- | --- | --- |
-| `ci.yml` | PR / push main | 模块清单门禁、ArkTS 规则门禁、单测与覆盖率（`ubuntu-latest` 的 Node 20/22 + `windows-latest` 的 Node 22）、Conventional Commits 校验 | 否 |
-| `harmony-build.yml` | PR（改动代码）/ push main / 手动 / release 调用 | 下载公开镜像的 Command Line Tools → `ohpm install` → `hvigorw assembleHap` → HAP artifact；另有休眠的自托管 Windows job（`HARMONY_WIN_READY`） | 否（托管 runner 自取工具链） |
+| `ci.yml` | PR / push main | 模块清单门禁、ArkTS 规则门禁、单测与覆盖率（`ubuntu-latest` Node 20/22、`windows-latest` Node 22、`macos-latest` Node 20/22）、Conventional Commits 校验 | 否 |
+| `harmony-build.yml` | PR（改动代码）/ push main / 手动 / release 调用 | 下载公开镜像的 Command Line Tools → `ohpm install` → `hvigorw assembleHap` → HAP artifact | 否（托管 runner 自取工具链） |
+| `ios.yml` | PR / push main / 手动 | `ubuntu-latest` 容器 + `macos-latest` 的 Swift 单测、协议向量校验、`macos-latest` 上 XcodeGen → 模拟器 `xcodebuild` | 否 |
 | `release.yml` | `v*.*.*` tag | 版本一致性校验、复用 `harmony-build` 出 HAP、发布 GitHub Release 并附上产物 | 否 |
 | `codeql.yml` | PR / 每周 | JavaScript/TypeScript 静态安全分析 | 否 |
 
-鸿蒙工具链本身可以从华为云公开镜像拉到托管 runner 上（`repo.huaweicloud.com/harmonyos/ohpm/`），所以 `assembleHap` 就在 `ubuntu-latest` 上真跑，产物是 `harmonygram-hap` artifact。`windows-latest` 默认承担静态门禁与单测；想让它也编 HAP，只缺 Windows 版 SDK——把工具链包放成一个可下载的地址、设 `HARMONY_WIN_TOOLCHAIN_URL` 即可（`scripts/pack-win-toolchain.ps1` 负责打包），见 [docs/CI.md](docs/CI.md)。
+鸿蒙工具链本身可以从华为云公开镜像拉到托管 runner 上（`repo.huaweicloud.com/harmonyos/ohpm/`），所以 `assembleHap` 就在 `ubuntu-latest` 上真跑，产物是 `harmonygram-hap` artifact。`windows-latest` 和 `macos-latest` 承担静态门禁与 Node 单测；macOS 上还跑 Swift/Xcode 构建与测试。见 [docs/CI.md](docs/CI.md)。
 
 ## 质量门槛
 

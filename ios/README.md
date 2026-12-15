@@ -90,19 +90,16 @@ What is real and what is not:
   encryption, persisted skipped keys and an audit. See `docs/PROTOCOL.md`
   § Double Ratchet.
 
-## CI reality
+## CI
 
-This account has no macOS runner capacity (`macos-14` is rejected outright,
-`macos-13/15` never get scheduled — see `runner-probe.yml`). So the workflow does
-what it actually can:
+`ios.yml` runs on every push to `main`, every pull request and manual dispatch:
 
 - `swift build` + `swift test` inside `swift:5.9-jammy` on `ubuntu-latest` — the
   full XCTest suite including the wire-vector conformance suite, with LLVM
   coverage. This works because `HarmonygramCore` and `HarmonygramAPI` import
   Foundation only; AES-GCM and HKDF come from `swift-crypto`, which resolves
   inside the container.
-- `swiftc -parse ios/App/*.swift` — syntax gate. Type-checking the SwiftUI layer
-  needs the macOS SDK.
-- XcodeGen + `xcodebuild` for the simulator lives behind a manual
-  `workflow_dispatch` input (`build_app`), so a missing macOS runner shows as
-  skipped, never as a green build.
+- The same `swift build` + `swift test` natively on `macos-latest`, plus
+  `swiftc -parse ios/App/*.swift`.
+- XcodeGen + `xcodebuild` for the iOS Simulator on `macos-latest`, so the
+  SwiftUI app is compiled on every run.

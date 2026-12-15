@@ -11,7 +11,7 @@
 - [x] 联系人搜索：归一化 + 评分排序 + 字母分节，ArkTS 与 Swift 同一套向量
 - [x] HUKS AES-256-GCM 记录加密封装
 - [x] 链式棘轮 secret chat（含 UI 开关与指纹展示）
-- [x] 分层 CI（静态门禁 + 单测 + 覆盖率 + 自托管 HAP 构建 + Swift 容器单测）
+- [x] 分层 CI（`ubuntu-latest` / `windows-latest` / `macos-latest` 静态门禁 + 单测 + 覆盖率 + 托管 Ubuntu HAP 构建 + Swift 容器与 macOS 构建测试）
 
 ## 0.2 — 能连上服务端
 

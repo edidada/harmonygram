@@ -1,59 +1,15 @@
 # CI 与 HAP 构建
 
-`hvigorw assembleHap` 需要成套的 HarmonyOS 工具链（`hvigorw`、`ohpm`、node、`sdk/`）。流水线不依赖自托管机器：HAP 在 `ubuntu-latest` 上真编，Windows 也在矩阵里，但承担的是另外两层。
+流水线全部跑在 GitHub 默认提供的托管 runner 上（`ubuntu-latest`、`windows-latest`、`macos-latest`）。`hvigorw assembleHap` 需要成套的 HarmonyOS 工具链（`hvigorw`、`ohpm`、node、`sdk/`），公开镜像只提供 Linux 版 Command Line Tools，所以 HAP 固定在 `ubuntu-latest` 上编译；另外两个 OS 承担静态门禁、Node 单测以及 macOS 上的 Swift/Xcode 构建与测试。
 
 | 层 | 跑在哪 | 覆盖什么 |
 | --- | --- | --- |
-| L1 静态门禁 | `ubuntu-latest` + `windows-latest` | 模块清单/依赖边、资源引用、ArkTS 规则、Conventional Commits |
-| L2 逻辑单测 | `ubuntu-latest`（Node 20/22）+ `windows-latest`（Node 22） | 协议内核、传输策略、ViewModel、覆盖率阈值 |
-| L3 HAP 编译 | `ubuntu-latest` + 可选的自托管 Windows | `ohpm install --all` → `hvigorw assembleHap` → HAP artifact |
+| L1 静态门禁 | `ubuntu-latest` + `windows-latest` + `macos-latest` | 模块清单/依赖边、资源引用、ArkTS 规则、Conventional Commits |
+| L2 Node 逻辑单测 | `ubuntu-latest`（Node 20/22）+ `windows-latest`（Node 22）+ `macos-latest`（Node 20/22） | 协议内核、传输策略、ViewModel、覆盖率阈值 |
+| L3 HAP 编译 | `ubuntu-latest` | `ohpm install --all` → `hvigorw assembleHap` → HAP artifact |
+| iOS 构建与测试 | `ubuntu-latest`（Swift 容器）+ `macos-latest` | Swift 包单测、跨端协议向量、XcodeGen → `xcodebuild` 模拟器构建 |
 
-## Windows runner：能跑什么，缺什么
-
-`windows-latest` 是真的 Windows Server 实例，L1/L2 全在它上面跑（矩阵里已有）。编 HAP 缺的不是 runner，是**Windows 那一半 SDK**：
-
-1. SDK 里的编译器是按平台分的原生二进制（`es2abc.exe`、`restool.exe`、`ark_disasm.exe` 对 `es2abc`、`restool`、`ark_disasm`），Linux 版包里没有 `.exe`。
-2. 华为云公开镜像 `repo.huaweicloud.com/harmonyos/ohpm/` 只发 `commandline-tools-linux-x64-*.zip`（5.0.2 / 5.0.3 / 5.0.5 / 5.1.0 全是 Linux）；Windows 版 Command Line Tools 只在登录墙后的官方下载页。
-
-所以你只要补上"那半个 SDK"，托管 `windows-latest` 就能直接编，不需要自托管机器。`hap-windows-hosted` 这个 job 就是为此准备的，它只在你给出工具链包之后才启用。
-
-### 你需要提供什么
-
-一样东西：**Windows 版工具链的压缩包，以及一个 CI 能匿名（或凭 token）下载的地址。**
-
-包里只要包含这四样，job 会自己 `find` 出来，不关心目录层级：
-
-| 需要的 | 说明 |
-| --- | --- |
-| `sdk-pkg.json` | 在 `sdk\default\` 下；它所在目录往上两级就是 `DEVECO_SDK_HOME` |
-| `hvigorw.bat` | 在 `tools\hvigor\bin\` 下 |
-| `ohpm.bat` | 在 `tools\ohpm\bin\` 下（`@ohos/ohpm` 不在任何公共 registry，必须随包给） |
-| `node.exe` | 在 `tools\node\` 下 |
-
-两种来源，任选：
-
-- **官方 Command Line Tools（推荐，最小）**：登录下载页取 Windows 版 CLT，解压后 `command-line-tools\` 里就是 `bin\` + `sdk\` + `tool\node\`，直接打包即可。
-- **自己机器上的 DevEco Studio**：用仓库里的脚本裁剪打包，会跳过 IDE、previewer 和 2.6 GB 的 native 工具链：
-
-  ```powershell
-  .\scripts\pack-win-toolchain.ps1
-  # 默认读 D:\Program Files\Huawei\DevEco Studio，输出到桌面，打印 sha256
-  ```
-
-  实测各部分体积：`openharmony\{ets 304, js 197, toolchains 177}` + `hms\{ets 115, toolchains 28}` + `hvigor 230` + `ohpm 86` + `node 99`，合计约 **1.2 GB**（原始），zip 后更小；完整的 `sdk\default` 是 6.9 GB，其中 2.8 GB 是 native、0.7 GB 是 previewer，ArkTS 应用用不到。
-
-放哪里都行，只要 URL 能直下。私有 release asset 是许可上最干净的做法（SDK 不允许公开再分发），此时再给一个有 `repo` 权限的 token：
-
-| 仓库设置 | 值 | 作用 |
-| --- | --- | --- |
-| Variable `HARMONY_WIN_TOOLCHAIN_URL` | `https://api.github.com/repos/<owner>/<private-repo>/releases/assets/<id>` | 工具链包地址；设了它 job 才启用 |
-| Variable `HARMONY_WIN_TOOLCHAIN_KEY` | 任意版本串，如 `26.0.1` | `actions/cache` 的 key；换包必须换它，否则命中旧缓存 |
-| Variable `HARMONY_WIN_TOOLCHAIN_SHA256` | 64 位十六进制，可留空 | 校验下载包 |
-| Secret `HARMONY_WIN_TOOLCHAIN_TOKEN` | PAT（仅私有资产需要） | 下载时带 `Authorization: Bearer` |
-
-产物是 `harmonygram-hap-windows-hosted` artifact。第一次跑要先下载 1 GB 级工具链，之后走缓存；Windows runner 按 2 倍分钟计费。
-
-## 工具链从哪来（Linux 托管 runner）
+## 工具链从哪来（托管 Linux runner）
 
 - `https://developer.huawei.com/consumer/cn/download/` 是登录墙后面的 SPA：真实安装包链接带短期签名票据，`curl` 拿不到，CI 里不可用。
 - 官方 Command Line Tools 走华为云公开镜像即可，无需账号、无需协议确认：
@@ -62,29 +18,6 @@
 `harmony-build.yml` 固定 `CLT_VERSION: 5.0.5.310`，配合同目录的 `.sha256` 做完整性校验，解压后自动定位 `bin/hvigorw`、`bin/ohpm`、`tool/node/bin/node`、`sdk/` 并写进 `DEVECO_SDK_HOME` 与 `PATH`。该版本自带 HarmonyOS 5.0.1 SDK（apiVersion 13），约 3 GB，走 `actions/cache` 之后冷启动约 30 秒。
 
 镜像里没有 26.0.1 的 CLT，所以本地 DevEco Studio 26 与 CI 的 SDK 版本不同。只要不写死 `compileSdkVersion`，两边都能编：hvigor 用各自内置的 SDK，`compatibleSdkVersion` 只决定产物的 `minAPIVersion`。
-
-## 自托管 Windows runner（可选）
-
-`harmony-build.yml` 里有一个 `hap-windows` job，默认休眠（`if: vars.HARMONY_WIN_READY == 'true'`）。要用它：
-
-1. 在装了 DevEco Studio 的 Windows 机器上注册 runner，标签 `self-hosted,windows,x64,harmonyos`：
-
-   ```powershell
-   .\config.cmd --url https://github.com/<owner>/harmonygram --token <token> --labels self-hosted,windows,x64,harmonyos
-   .\svc.cmd install; .\svc.cmd start
-   ```
-
-2. 给机器设一个环境变量，指向 DevEco Studio 安装目录（本机是 `D:\Program Files\Huawei\DevEco Studio`）：
-
-   ```powershell
-   [Environment]::SetEnvironmentVariable('DEVECO_HOME', 'D:\Program Files\Huawei\DevEco Studio', 'Machine')
-   ```
-
-   job 会自己拼出 `DEVECO_SDK_HOME=<DEVECO_HOME>\sdk`，并把 `tools\hvigor\bin`、`tools\ohpm\bin`、`tools\node` 加进 `PATH`。
-
-3. 仓库 Settings → Variables 里把 `HARMONY_WIN_READY` 设为 `true`，然后手动 `workflow_dispatch` 或让路径白名单触发。
-
-不确定的机器别打开这个开关：`self-hosted` job 在 runner 不上线时会一直排队，而不是失败。
 
 ## 编译对工程结构的硬要求
 

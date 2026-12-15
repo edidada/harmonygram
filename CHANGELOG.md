@@ -7,9 +7,7 @@
 ### Added
 
 - 媒体缩略图：`MediaUris`（按 `fileId` 索引本机副本）+ `MessageBubble` 真实渲染——已发送/已选中的照片与视频显示图片本身，没有副本时仍退回带标签的占位块，不会出现裂图。
-- CI：`ubuntu-latest` 上用公开镜像的 Command Line Tools 真编 HAP（含 `sha256` 校验与缓存），`windows-latest` 承担清单门禁、ArkTS 规则与单测；`release.yml` 复用同一条构建，不再需要自托管机器才附产物。
-- 可选的自托管 Windows 构建 job（`HARMONY_WIN_READY`）：公开镜像只有 Linux 版工具链，Windows 出 HAP 必须有装了 DevEco Studio 的机器。
-- 托管 `windows-latest` 也能编 HAP：`HARMONY_WIN_TOOLCHAIN_URL` 指向一个含 `sdk/`、`hvigorw.bat`、`ohpm.bat`、`node.exe` 的包即可，`scripts/pack-win-toolchain.ps1` 负责从本机 DevEco 裁剪打包（约 1.2 GB，跳过 native 与 previewer）。
+- CI：`ubuntu-latest` 上用公开镜像的 Command Line Tools 真编 HAP（含 `sha256` 校验与缓存）；清单门禁、ArkTS 规则与 Node 单测覆盖 `ubuntu-latest` / `windows-latest` / `macos-latest`；`macos-latest` 上跑 Swift 单测与 XcodeGen 模拟器构建；`release.yml` 复用同一条 HAP 构建。
 
 ### Fixed
 
@@ -35,7 +33,7 @@
 - 联系人搜索：`normalizeSearchText` 五步归一化 + 十级评分（120/115/110/100/95/80/75/70/60/50）+ 分数→姓名→userId 三级排序；新增 `features/contacts` HAR（`ContactsViewModel` 搜索/分节/多选、`ContactsPage` ArkUI 页），Swift 侧 `ContactsView` 与同一套规则。
 - E2E secret chat：`ChainRatchet.ts` / `SecretChat.swift` 对称链棘轮（HKDF 派生 root 与双向链、`MK=HMAC(CK,0x01)`、`CK'=HMAC(CK,0x02)`、AAD 绑定 version/session/counter、`MAX_SKIP=2000` 乱序窗口、重放与跨会话拒绝）；`SecretChatViewModel` + `SecretBanner` 锁条与指纹；`commons/crypto` 增加 cryptoFramework 同步原语与 X25519 助手。文档明确写了"无 DH ratchet、无 post-compromise security、未审计"，App 内会话标注为本地演示。
 - `spec/hgtp1-vectors.json` 增加 `media` / `contacts` / `secret` 三段（含 RFC 7748 §6.1 的 X25519 KAT），node 侧用 `node:crypto`、Swift 侧用 swift-crypto 逐字节对拍。
-- `.github/workflows/ci.yml` 的 push 触发加上 `feat/**`：ArkTS 侧必须在引入它的分支上被验证，而不是等合并。
+
 
 ### Changed
 
@@ -62,9 +60,9 @@
 - `commons/ui`：设计令牌、Avatar / MessageBubble / ChatListItem 组件、时间与首字母格式化纯函数。
 - `features/auth`、`features/chatlist`、`features/chat`：登录状态机、会话列表投影、乐观发送与失败重试。
 - `app`：EntryAbility、路由、Composition Root、离线示例数据通道。
-- CI：`ci.yml`（清单门禁 + ArkTS 规则门禁 + Node 20/22 单测与覆盖率 + PR 标题校验）、`harmony-build.yml`（自托管 runner 上 `assembleHap` 与 `ohosTest`，未配置 SDK 时显式跳过）、`release.yml`、`codeql.yml`。
+- CI：`ci.yml`（清单门禁 + ArkTS 规则门禁 + Node 20/22 单测与覆盖率 + PR 标题校验）、`harmony-build.yml`（`ubuntu-latest` 上 `assembleHap`）、`release.yml`、`codeql.yml`。
 - 工具链门禁：`scripts/check-module-config.mjs`（模块图、依赖环、资源引用、版本一致性）、`scripts/check-arkts-rules.mjs`（禁止 `any`/`as unknown`/`!`/`var`/`console`，强制内核零平台依赖）。
-- 文档：架构说明、HGTP/1 协议、CI 与自托管 runner、路线图、ADR-0001。
+- 文档：架构说明、HGTP/1 协议、CI 与 HAP 构建、路线图、ADR-0001。
 
 ### Tests
 

@@ -2,30 +2,16 @@ name: ios
 
 # Swift side of the client.
 #
-# Reality check: this account has no macOS runner capacity, so the SwiftUI app
-# cannot be type-checked or built here. What *can* run for real is everything
-# below the UI — HarmonygramCore and HarmonygramAPI are Foundation-only, so they
-# compile and run their XCTest suites inside the official Swift container on
-# Linux. The app build stays behind a manual input instead of pretending to pass.
+# HarmonygramCore and HarmonygramAPI are Foundation-only, so the XCTest suites
+# run both inside the official Swift container on ubuntu-latest and natively on
+# macos-latest. The SwiftUI app is generated with XcodeGen and built for the
+# iOS Simulator on macos-latest.
 
 on:
   push:
-    branches: ["feat/ios-client"]
-    paths:
-      - "ios/**"
-      - "spec/**"
-      - ".github/workflows/ios.yml"
+    branches: [main]
   pull_request:
-    paths:
-      - "ios/**"
-      - "spec/**"
-      - ".github/workflows/ios.yml"
   workflow_dispatch:
-    inputs:
-      build_app:
-        description: "Also build the SwiftUI app (requires a macOS runner)"
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -35,13 +21,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  swift-tests:
-    name: swift test (core + api, linux container)
+  swift-tests-linux:
+    name: swift test (core + api, ubuntu container)
     runs-on: ubuntu-latest
     container: swift:5.9-jammy
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Toolchain
         run: swift --version
@@ -65,17 +51,35 @@ jobs:
             echo "no coverage artefacts produced"
           fi
 
+  swift-tests-macos:
+    name: swift test (core + api, macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Build package
+        run: swift build --package-path ios/Package -c debug
+
+      - name: Unit tests + wire vectors
+        run: swift test --package-path ios/Package
+
       - name: App sources parse as Swift
         run: |
           swiftc -parse ios/App/*.swift
-          echo "parsed $(ls ios/App/*.swift | wc -l) app source file(s); type-checking needs the macOS SDK"
+          echo "parsed $(ls ios/App/*.swift | wc -l) app source file(s)"
 
   wire-contract:
     name: wire contract (spec vectors)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -88,13 +92,11 @@ jobs:
         run: npm run vectors:check
 
   app-build:
-    name: xcodebuild (simulator, macOS)
-    # Manual only: this account has no macOS runner capacity yet.
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_app }}
-    runs-on: macos-15
+    name: xcodebuild (simulator, macos-latest)
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install XcodeGen
         run: brew install xcodegen

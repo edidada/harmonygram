@@ -33,8 +33,7 @@ jobs:
     name: assembleHap
     needs: verify
     # Reuses the same hosted-runner build as `harmony-build.yml`: the Command
-    # Line Tools come from the public Huawei Cloud mirror, so a release no
-    # longer needs a self-hosted machine to attach a HAP.
+    # Line Tools come from the public Huawei Cloud mirror.
     uses: ./.github/workflows/harmony-build.yml
     with:
       build_mode: release

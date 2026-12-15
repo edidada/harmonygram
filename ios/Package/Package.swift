@@ -18,7 +18,7 @@ let package = Package(
     ],
     dependencies: [
         // CryptoKit-compatible primitives that also build on Linux, which is what
-        // lets CI run the secret-chat tests without a macOS runner.
+        // lets CI run the secret-chat tests on ubuntu-latest as well as macOS.
         .package(url: "https://github.com/apple/swift-crypto.git", from: "3.0.0")
     ],
     targets: [
