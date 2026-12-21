@@ -79,7 +79,7 @@ jobs:
 
       - name: Restore Command Line Tools
         id: clt-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.CLT_ROOT }}
           key: harmony-clt-${{ env.CLT_VERSION }}

@@ -83,7 +83,7 @@ jobs:
 
       - name: Restore Command Line Tools archive
         id: zip-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.CLT_ZIP_WIN }}
           key: harmony-clt-zip-${{ env.CLT_VERSION }}
